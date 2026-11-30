@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # PreToolUse(AskUserQuestion|ExitPlanMode) hook: enforces the workflow-lane rules of config/CLAUDE.md
 # (ADR 0022, ADR 0025, ADR 0031) instead of leaving them as prompt text.
-#  - AskUserQuestion: a question offering the lanes must list them in the fixed order
-#    Continuar -> Plan S -> Plan L, or, for the follow-up question of ADR 0039, Orquestar -> Continuar (ADR 0067).
-#    The recommended one is marked in its label, never moved first (the tool's own
-#    "recommended first" guidance loses here).
+#  - AskUserQuestion: a question offering the lanes must offer all of them (Continuar, Plan S, Plan L, or,
+#    for the follow-up question of ADR 0039, Orquestar and Continuar), ordered by recommendation: the first
+#    option is the recommended one and carries "(Recomendado)" in its label (ADR 0069).
 #  - ExitPlanMode: a Plan L is presented only after a grilling interview: the
 #    `mattpocock-skills:grilling` skill must have been loaded since the session last entered plan mode.
 #    Plan S has no interview (ADR 0031), so it is only checked when the last lane picked was Plan L.
@@ -17,20 +16,23 @@ tool=$(jq -r '.tool_name // empty' <<<"$input")
 
 case "$tool" in
   AskUserQuestion)
-    # For every question whose options mention a lane, the lane options (in the order given)
-    # must be exactly: Continuar, Plan S, Plan L — or Orquestar, Continuar (ADR 0039, 0067).
+    # For every question whose options mention a lane: all of them are offered (Continuar, Plan S,
+    # Plan L — or Orquestar, Continuar) and the first one is the recommended one (ADR 0039, 0069).
     bad=$(jq -r '
       [.tool_input.questions[]?
-        | [.options[]?.label
+        | [.options[]?.label] as $labels
+        | [$labels[]
            | ascii_downcase
            | if startswith("continuar") then "C"
              elif startswith("plan s") then "S"
              elif startswith("plan l") then "L"
              elif startswith("orquestar") then "O"
-             else empty end]
-        | select(length > 0 and . != ["C","S","L"] and . != ["O","C"])] | length' <<<"$input")
+             else empty end] as $lanes
+        | select(($lanes | length) > 0)
+        | select((($lanes | sort) != ["C","L","S"] and ($lanes | sort) != ["C","O"])
+                 or (($labels[0] // "") | test("\\(Recomendado\\)") | not))] | length' <<<"$input")
     if [ "${bad:-0}" != 0 ]; then
-      echo "lane-guard: las opciones de carril van siempre en este orden: Continuar, Plan S, Plan L (las tres), u Orquestar, Continuar (las dos). Marcá la recomendada con \"(Recomendado)\" en su label sin moverla de lugar; esto pisa la guía de AskUserQuestion de poner la recomendada primero." >&2
+      echo "lane-guard: las preguntas de carril ofrecen todas sus opciones (Continuar, Plan S y Plan L, u Orquestar y Continuar), ordenadas por recomendación: primero la recomendada, con \"(Recomendado)\" en su label, y después el resto de la más a la menos adecuada (ADR 0069)." >&2
       exit 2
     fi ;;
   ExitPlanMode)

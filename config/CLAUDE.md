@@ -21,14 +21,14 @@ AGENTS.md index say which. Where skills overlap, one default per task:
 
 ## Workflow lanes
 
-- The lane question is one `AskUserQuestion`; its fixed order (Continuar first) overrides the tool's
-  "recommended first". Plan S/L call `EnterPlanMode`. Plan S loads `ponytail:ponytail` at the start and
+- The lane question is one `AskUserQuestion`, ordered by recommendation (ADR 0069): the recommended
+  option first, then the rest from most to least fitting. Plan S/L call `EnterPlanMode`. Plan S loads `ponytail:ponytail` at the start and
   starts subagents only when the work needs them. Plan L loads `mattpocock-skills:grilling` right after, then
   reads and follows the plugin's `to-spec`, `to-tickets` and `implement-spec` (`AGENTS.md` "Workflow
   lanes"; path: `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/<name>/SKILL.md`),
   with leads or `worker`/`reasoner` in the worktree of the task branch. A plan the user starts directly
   ends with "Plan S/L because …".
-- `lane-guard.sh` keeps Orquestar first in the Orquestar/Continuar question (ADR 0067). Picking Orquestar makes the
+- `lane-guard.sh` checks that both lane questions offer every option and put the recommended one first (ADR 0069). Picking Orquestar makes the
   `orquestar.sh` hook inject the procedure: leads are separate sessions (Orca `worker-start`, T3 Code
   `t3_thread_launch`), never subagents of the main session, and their worktrees get their CLAUDE.md
   imports approved first with `scripts/approve-claude-imports.sh`.

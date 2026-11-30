@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-orquestar.sh - offline checks for config/hooks/orquestar.sh (ADR 0039): it injects the fixed
 # orchestration procedure only when the user picked «Orquestar», and the lane guard accepts the
-# Orquestar/Continuar question (Orquestar first, ADR 0067).
+# Orquestar/Continuar question, ordered by recommendation (ADR 0069).
 set -uo pipefail
 HUB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOK="$HUB/config/hooks/orquestar.sh"
@@ -32,9 +32,12 @@ check "Orquestar only offered, not picked, stays silent" \
   '[ -z "$(answered "{\"questions\":[{\"options\":[{\"label\":\"Orquestar\"}]}],\"answers\":{\"q\":\"Continuar\"}}")" ]'
 check "subagent is not checked" '[ -z "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}" worker)" ]'
 
-check "lane guard: Orquestar, Continuar passes (ADR 0067)" '[ "$(ask Orquestar "Continuar (Recomendado)")" = 0 ]'
-check "lane guard: Continuar moved first is denied" '[ "$(ask "Continuar (Recomendado)" Orquestar)" = 2 ]'
-check "lane guard: Continuar, Plan S, Plan L still passes" '[ "$(ask Continuar "Plan S" "Plan L")" = 0 ]'
+check "lane guard: recommended Orquestar first passes" '[ "$(ask "Orquestar (Recomendado)" Continuar)" = 0 ]'
+check "lane guard: recommended Continuar first passes (ADR 0069)" '[ "$(ask "Continuar (Recomendado)" Orquestar)" = 0 ]'
+check "lane guard: recommended option not first is denied" '[ "$(ask Orquestar "Continuar (Recomendado)")" = 2 ]'
+check "lane guard: Plan S, Continuar, Plan L passes when Plan S is recommended" '[ "$(ask "Plan S (Recomendado)" Continuar "Plan L")" = 0 ]'
+check "lane guard: no recommended option is denied" '[ "$(ask Continuar "Plan S" "Plan L")" = 2 ]'
+check "lane guard: a missing lane is denied" '[ "$(ask "Plan S (Recomendado)" Continuar)" = 2 ]'
 
 echo "$pass ok, $failn failed"
 [ "$failn" -eq 0 ]
