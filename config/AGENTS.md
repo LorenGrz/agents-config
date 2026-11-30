@@ -63,6 +63,12 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
   committed. Picking Orquestar loads the fixed procedure (ADR 0039).
 - **Plan S has no interview:** investigate, then ask only the critical decisions that can't be deduced, in
   one batch. No rounds.
+- **Criteria decisions go to the user; process ones don't** (ADR 0070). What changes product behavior or
+  scope is never decided silently: a criterion the ticket leaves open (before the plan) and every decision a
+  lead or worker took outside its brief (when it reports, before the review) go to the user in one
+  `AskUserQuestion` batch, recommended option first. Process questions (how to run it, which tool, a lead's
+  doubt the approved plan already answers) are answered by the parent with its recommendation, without
+  asking.
 - **Plan L starts with a grilling interview:** before designing anything, interview the user one question
   at a time (the `mattpocock-skills:grilling` skill where available) until nothing is left to assume. The
   next steps do not re-ask what was answered.
