@@ -46,19 +46,19 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
 
 - **Trivial change** (one line or a typo): do it directly. No question, no plan.
 - **Every other task** (any non-trivial repo change, one file included; unknown-cause bugs too): before
-  editing, ask one question with exactly three options, always in this order: **Continuar** (direct, no
+  editing, ask one question with exactly three options: **Continuar** (direct, no
   plan) · **Plan S** (short plan: files, change, check; no interview, no `to-spec` or `to-tickets`, subagents only when
   the work needs them) · **Plan L** (interview, spec and tickets in `.scratch/`, then one worker per
-  ticket). Option descriptions stay minimal: «directo», «plan corto», «plan complejo». Mark the recommended one with "(Recomendado)" and one
-  short line of why, without moving it: Continuar stays first.
-- **Always after the lane question** (ADR 0040), one more question with exactly two options, in this
-  order (ADR 0067): **Orquestar** (one lead per task branch and repo, as a separate session in its worktree
+  ticket). Option descriptions stay minimal: «directo», «plan corto», «plan complejo». Order them by recommendation (ADR 0069): the recommended
+  one first, marked "(Recomendado)" with one short line of why, then the rest from most to least fitting.
+- **Always after the lane question** (ADR 0040), one more question with exactly two options, the
+  recommended one first (ADR 0069): **Orquestar** (one lead per task branch and repo, as a separate session in its worktree
   with that repo's skills and only the context it needs; several branches run in parallel; each lead may
   start its own `worker` and `scout`, never a reviewer) · **Continuar** (the main session runs it). It may go
   as the second question of the same `AskUserQuestion`. Recommend by judgment, not size: Orquestar for a
   ticket that touches a repo with its own skills (front, back), so the lead works with that repo's skills and
   review skills, and for more than one task branch; Continuar for a fix that needs little judgment. One short
-  line of why, without moving the options. Work
+  line of why. Work
   that depends on a contract (the front of a ticket whose back defines it) starts when that contract is
   committed. Picking Orquestar loads the fixed procedure (ADR 0039).
 - **Plan S has no interview:** investigate, then ask only the critical decisions that can't be deduced, in
