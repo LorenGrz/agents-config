@@ -2,6 +2,8 @@
 
 Estado: aceptado (2026-11-24). Ajusta 0048 (qué corre cada agente) y 0052 (el `worker` escribe el test primero pero no lo corre).
 
+> Ajustado por 0071 (2026-11-30): workers y líderes corren los tests de cada funcionalidad que cierran; lo que sigue de este ADR sobre «no corren tests» quedó reemplazado.
+
 ## Contexto
 
 `advisorModel` en `~/.claude/settings.json` le da el advisor a la sesión principal, y según la doc de Claude Code
