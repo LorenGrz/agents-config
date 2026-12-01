@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # stack-sync: keeps Loren's PR branches up to date, each one in its own worktree (ADR 0032, 0041, 0043-0045).
 # For every open PR of mine in the repos found under the roots, bottom-up:
+#   (a PR whose base is a fixed branch, the trunk, main, master or qa, is never stacked nor retargeted: ADR 0072)
 #   1. its base branch's PR is merged   -> merge origin/<the base that PR merged into, usually trunk>, push,
 #      retarget the PR to that base
 #   2. its base branch got new commits  -> merge origin/<base>, push
@@ -401,13 +402,18 @@ clean_merged() {
   done < <(jq -r '.[] | [.number, .headRefName, .headRefOid] | @tsv' <<<"$merged" 2>/dev/null)
 }
 
+# Ramas fijas: un PR que apunta a una de ellas no está apilado y nunca se retargetea. qa también: tiene un PR
+# mergeado a main (el pase a producción), y sin esto un hotfix a qa se leía como apilado sobre un PR mergeado,
+# recibía origin/main y su base pasaba a main en cada pasada (#555 de CX, 2026-12-01).
+fixed_branch() { case "$1" in "$trunk" | main | master | qa) return 0 ;; esac; return 1; }
+
 # PRs, bottom-up: trunk-based first, then those stacked on them (depth by base chain)
 for slug in "${!slug_of[@]}"; do
   json="$(tgh pr list --repo "$slug" --author @me --state open --limit 100 \
     --json number,headRefName,baseRefName,mergeable,headRefOid,isDraft,author,reviews,comments,statusCheckRollup 2>/dev/null)" || continue
   [ -n "$json" ] || continue
   # El próximo a mergearse: mi PR listo (no borrador) más viejo contra el trunk. Solo ese recibe dev sin choque.
-  next="$(jq -r --arg t "$trunk" '[.[] | select((.baseRefName == $t or .baseRefName == "main" or .baseRefName == "master")
+  next="$(jq -r --arg t "$trunk" '[.[] | select((.baseRefName == $t or .baseRefName == "main" or .baseRefName == "master" or .baseRefName == "qa")
     and (.isDraft // false) == false) | .number] | min // empty' <<<"$json")"
   rows="$(jq -r --arg t "$trunk" '
     (map({key: .headRefName, value: .baseRefName}) | from_entries) as $base
@@ -439,7 +445,7 @@ for slug in "${!slug_of[@]}"; do
     if [ "$(git -C "$path" rev-parse HEAD)" != "$oid" ]; then
       note "#$pr ($slug, $head): salteado, $path no está en la punta del PR (commits sin pushear)"; continue
     fi
-    if [ "$base" = "$trunk" ] || [ "$base" = main ] || [ "$base" = master ]; then
+    if fixed_branch "$base"; then
       # La base se trae solo si choca o si el PR es el próximo a mergearse: traerla en cada pasada llenaba los PR
       # de merges y volvía a correr el CI sin necesidad (ADR 0049, ajuste del 2026-11-24). El choque se detecta por
       # GitHub o, si todavía dice UNKNOWN, con un merge de prueba sin tocar el worktree. Un choque lo resuelve el
