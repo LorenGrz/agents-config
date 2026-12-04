@@ -36,6 +36,7 @@ if [ "$1 $2" = "pr list" ]; then
     *" --state closed "*) head=$(sed -nE 's/.*--head ([^ ]+).*/\1/p' <<<"$*"); cat "$FAKE_GH/closed-$head.json" 2>/dev/null || echo '[]' ;;
   esac
 fi
+[ "$1 $2 $3" = "pr edit 34" ] && [ -f "$FAKE_GH/edit-34-fails" ] && exit 1
 if [ "$1" = api ]; then printf 'HTTP/2.0 %s OK\r\nEtag: "e1"\r\n\r\n[]\n' "$(cat "$FAKE_GH/api-status")"; fi
 exit 0
 EOF
@@ -187,6 +188,7 @@ check "twenty, clean and one commit behind: fast-forwarded to the PR head" '[ "$
 check "PR below merged into three, not dev: twentyone gets origin/three and is retargeted to three" 'anc twentyone three && pushed twentyone && grep -q "pr edit 21 --repo org/app --base three" "$W/gh/calls" && ! grep -q "pr edit 21 --repo org/app --base dev" "$W/gh/calls"'
 check "PR below closed unmerged: thirtytwo is retargeted to dev (its base) and pushed so CI runs" 'grep -q "pr edit 32 --repo org/app --base dev" "$W/gh/calls" && anc thirtytwo dev && pushed thirtytwo && grep -q "#32 .*se cerró sin mergear" <<<"$out"'
 check "PR below closed unmerged in the middle of a chain: thirtyfour goes to three, not dev" 'grep -q "pr edit 34 --repo org/app --base three" "$W/gh/calls" && ! grep -q "pr edit 34 --repo org/app --base dev" "$W/gh/calls" && grep -q "#34 .*mergeado origin/three y pusheado" <<<"$out"'
+check "a failed retarget makes no empty commit and is retried later" 'write_open; touch "$W/gh/edit-34-fails"; h=$(git -C "$W/root/app-thirtyfour" rev-parse HEAD); bash "$SYNC" >/dev/null 2>&1; rm -f "$W/gh/edit-34-fails"; ! git -C "$W/root/app-thirtyfour" log --format=%s "$h"..HEAD | grep -q "correr el CI" && grep -q "#34 .*no pude pasar la base a three" "$W/state/stack-sync.log"'
 check "a branch with an old closed PR but an open one is not treated as closed" '! grep -q "pr edit 4 " "$W/gh/calls"'
 check "the retarget to dev with nothing new pushes an empty commit (CI runs on push)" '[ "$(git -C "$W/root/app-thirtytwo" log -1 --format=%s)" = "chore: correr el CI tras pasar la base a dev" ] || git -C "$W/root/app-thirtytwo" log -1 --format=%s | grep -q "^Merge"'
 check "twentyseven, a draft behind dev without a conflict: dev not brought, nothing pushed" '! anc twentyseven dev && [ "$(git -C "$W/root/app-twentyseven" rev-parse HEAD)" = "$(oid twentyseven)" ] && grep -q "#27 .*no es el próximo a mergearse (#3)" <<<"$out"'
