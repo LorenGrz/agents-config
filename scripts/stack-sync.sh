@@ -151,9 +151,16 @@ merge_and_push() {
     say "dry-run: #$pr ($slug, $branch): $why -> merge $ref${retarget:+, retarget a $retarget}"
     return 0
   fi
+  local before; before="$(git -C "$path" rev-parse HEAD)"
   if git -C "$path" merge --no-edit "$ref" >/dev/null 2>&1; then
+    # Un retarget a una rama fija sin nada nuevo que pushear no correría el CI: va un commit vacío.
+    if [ -n "$retarget" ] && fixed_branch "$retarget" && [ "$(git -C "$path" rev-parse HEAD)" = "$before" ]; then
+      git -C "$path" commit -q --allow-empty -m "chore: correr el CI tras pasar la base a $retarget" >/dev/null 2>&1
+    fi
+    # Retarget antes del push: el CI corre solo en un push a un PR cuya base es una rama fija, y cambiar la base
+    # sola no lo dispara; con el push primero, el PR quedaba en dev sin CI (ADR 0073).
+    [ -n "$retarget" ] && tgh pr edit "$pr" --repo "$slug" --base "$retarget" >/dev/null 2>&1
     if git -C "$path" push -q origin "HEAD:$branch" 2>/dev/null; then
-      [ -n "$retarget" ] && tgh pr edit "$pr" --repo "$slug" --base "$retarget" >/dev/null 2>&1
       say "#$pr ($slug, $branch): $why -> mergeado $ref y pusheado${retarget:+; base -> $retarget}"
     else
       say "#$pr ($slug, $branch): mergeé $ref pero el push falló; queda local en $path"
@@ -470,6 +477,15 @@ for slug in "${!slug_of[@]}"; do
       mbase="${mbase:-$trunk}"
       if [ -n "$merged" ]; then
         merge_and_push "$slug" "$pr" "$head" "$path" "origin/$mbase" "el PR de abajo (#$merged, $base) se mergeó a $mbase" "$mbase"
+      elif ! jq -e --arg b "$base" 'any(.[]; .headRefName == $b)' <<<"$json" >/dev/null 2>&1 &&
+           IFS=$'\t' read -r closed cbase <<<"$(tgh pr list --repo "$slug" --head "$base" --state closed --json number,baseRefName,mergedAt --limit 1 2>/dev/null |
+             jq -r '.[0] // empty | select(.mergedAt == null) | "\(.number)\t\(.baseRefName // "")"')" && [ -n "$closed" ]; then
+        # El PR de abajo se cerró sin mergear: el de arriba pasa a la base de ese PR (la rama de más abajo o el trunk),
+        # así no queda apuntando a una rama muerta (si alguien la borra, GitHub lo cierra). Sus commits siguen en esta
+        # rama, porque salió de ella: el aviso lo dice para que se decida si van (ADR 0073).
+        cbase="${cbase:-$trunk}"
+        merge_and_push "$slug" "$pr" "$head" "$path" "origin/$cbase" \
+          "el PR de abajo (#$closed, $base) se cerró sin mergear; trae sus commits, revisá si van" "$cbase"
       elif git -C "$path" rev-parse -q --verify "origin/$base" >/dev/null &&
            ! git -C "$path" merge-base --is-ancestor "origin/$base" HEAD; then
         merge_and_push "$slug" "$pr" "$head" "$path" "origin/$base" "la rama de abajo ($base) tiene cambios nuevos"

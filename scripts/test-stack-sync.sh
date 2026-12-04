@@ -32,6 +32,7 @@ if [ "$1 $2" = "pr list" ]; then
     *" --author "*" --state merged "*) cat "$FAKE_GH/merged-mine.json" 2>/dev/null || echo '[]' ;;
     *" --author "*) cat "$FAKE_GH/open.json" ;;
     *" --state merged "*) head=$(sed -nE 's/.*--head ([^ ]+).*/\1/p' <<<"$*"); cat "$FAKE_GH/merged-$head.json" 2>/dev/null || echo '[]' ;;
+    *" --state closed "*) head=$(sed -nE 's/.*--head ([^ ]+).*/\1/p' <<<"$*"); cat "$FAKE_GH/closed-$head.json" 2>/dev/null || echo '[]' ;;
   esac
 fi
 if [ "$1" = api ]; then printf 'HTTP/2.0 %s OK\r\nEtag: "e1"\r\n\r\n[]\n' "$(cat "$FAKE_GH/api-status")"; fi
@@ -88,6 +89,10 @@ branch twenty dev         # PR 20: clean worktree one commit behind its PR head 
 branch twentyseven dev    # PR 27: draft behind dev, no conflict -> dev not brought (only #3, the oldest ready PR, gets it)
 branch nine dev           # PR 9: merged into three, not into dev
 branch twentyone nine     # PR 21 stacked on nine -> gets origin/three, retargeted to three
+branch thirtyone dev      # PR 31 -> dev, closed without merging
+branch thirtytwo thirtyone  # PR 32 stacked on thirtyone -> retargeted to dev, pushed so CI runs
+branch thirtythree three  # PR 33 stacked on three, closed without merging
+branch thirtyfour thirtythree  # PR 34 stacked on thirtythree -> retargeted to three, not dev
 # qa y main son ramas fijas: un hotfix a qa no está apilado aunque qa tenga un PR mergeado a main (el pase).
 git -C "$R" switch -q -c qa origin/dev; c "$R" qa.txt qa; git -C "$R" push -q origin qa
 git -C "$R" switch -q -c main origin/dev; c "$R" main.txt main; git -C "$R" push -q origin main; git -C "$R" switch -q dev
@@ -127,7 +132,7 @@ ci18='[{"name":"Lint, tests y build","conclusion":"FAILURE"},{"name":"schema","c
 write_open() {
 # five conflicts and also has a review: the conflict agent owns it. 17 has a review but no local worktree.
 five_rev="$(row 5 five dev CONFLICTING | sed "s/}\$/,\"author\":{\"login\":\"me\"},\"reviews\":[$(rev R5 ana CHANGES_REQUESTED)]}/")"
-printf '[%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s]\n' "$(row 2 two one MERGEABLE)" "$(row 3 three dev MERGEABLE)" "$(row 4 four three MERGEABLE)" \
+printf '[%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s]\n' "$(row 32 thirtytwo thirtyone MERGEABLE)" "$(row 34 thirtyfour thirtythree MERGEABLE)" "$(row 2 two one MERGEABLE)" "$(row 3 three dev MERGEABLE)" "$(row 4 four three MERGEABLE)" \
   "$five_rev" "$(row 6 six dev MERGEABLE)" "$(row 7 seven dev MERGEABLE)" "$(row 8 eight three MERGEABLE)" \
   "$(rowp 10 ten)" "$(row 11 eleven dev UNKNOWN | sed 's/}$/,"isDraft":true}/')" \
   "$(rowr 15 fifteen "[$(rev R15a me COMMENTED),$(rev R15 ana CHANGES_REQUESTED)]" | sed 's/}$/,"statusCheckRollup":[{"name":"tests","conclusion":"FAILURE"}]}/')" \
@@ -151,6 +156,9 @@ write_open
 echo '[{"number":1}]' >"$W/gh/merged-one.json"
 echo '[{"number":9,"baseRefName":"three"}]' >"$W/gh/merged-nine.json"
 echo '[{"number":30,"baseRefName":"main"}]' >"$W/gh/merged-qa.json"
+echo '[{"number":31,"baseRefName":"dev","mergedAt":null}]' >"$W/gh/closed-thirtyone.json"
+echo '[{"number":33,"baseRefName":"three","mergedAt":null}]' >"$W/gh/closed-thirtythree.json"
+echo '[{"number":5,"baseRefName":"dev","mergedAt":null}]' >"$W/gh/closed-three.json"   # an old closed PR of three: three is still open, so four is not moved
 printf '[{"number":1,"headRefName":"one","headRefOid":"%s"},{"number":12,"headRefName":"twelve","headRefOid":"%s"},{"number":13,"headRefName":"thirteen","headRefOid":"%s"},{"number":14,"headRefName":"fourteen","headRefOid":"%s"}]\n' \
   "$(oid one)" "$(oid twelve)" "$(oid thirteen)" "$(oid fourteen)" >"$W/gh/merged-mine.json"
 
@@ -175,6 +183,10 @@ check "dirty worktree is skipped and kept" '[ "$(cat "$W/root/app-six/six.txt")"
 check "worktree not at the PR head is skipped" 'grep -q "#7.*no está en la punta" <<<"$out"'
 check "twenty, clean and one commit behind: fast-forwarded to the PR head" '[ "$(git -C "$W/root/app-twenty" rev-parse HEAD)" = "$(oid twenty)" ] && grep -q "#20 .*atrasado -> fast-forward" <<<"$out"'
 check "PR below merged into three, not dev: twentyone gets origin/three and is retargeted to three" 'anc twentyone three && pushed twentyone && grep -q "pr edit 21 --repo org/app --base three" "$W/gh/calls" && ! grep -q "pr edit 21 --repo org/app --base dev" "$W/gh/calls"'
+check "PR below closed unmerged: thirtytwo is retargeted to dev (its base) and pushed so CI runs" 'grep -q "pr edit 32 --repo org/app --base dev" "$W/gh/calls" && anc thirtytwo dev && pushed thirtytwo && grep -q "#32 .*se cerró sin mergear" <<<"$out"'
+check "PR below closed unmerged in the middle of a chain: thirtyfour goes to three, not dev" 'grep -q "pr edit 34 --repo org/app --base three" "$W/gh/calls" && ! grep -q "pr edit 34 --repo org/app --base dev" "$W/gh/calls" && grep -q "#34 .*mergeado origin/three y pusheado" <<<"$out"'
+check "a branch with an old closed PR but an open one is not treated as closed" '! grep -q "pr edit 4 " "$W/gh/calls"'
+check "the retarget to dev with nothing new pushes an empty commit (CI runs on push)" '[ "$(git -C "$W/root/app-thirtytwo" log -1 --format=%s)" = "chore: correr el CI tras pasar la base a dev" ] || git -C "$W/root/app-thirtytwo" log -1 --format=%s | grep -q "^Merge"'
 check "twentyseven, a draft behind dev without a conflict: dev not brought, nothing pushed" '! anc twentyseven dev && [ "$(git -C "$W/root/app-twentyseven" rev-parse HEAD)" = "$(oid twentyseven)" ] && grep -q "#27 .*no es el próximo a mergearse (#3)" <<<"$out"'
 check "twenty, ready and behind dev but #3 is older: dev not brought" '! anc twenty dev && grep -q "#20 .*no es el próximo a mergearse (#3)" <<<"$out"'
 check "three, my oldest ready PR and behind dev (no conflict): gets origin/dev and is pushed" 'anc three dev && pushed three && grep -q "#3 .*atrás de dev" <<<"$out"'
