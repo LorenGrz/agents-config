@@ -21,8 +21,7 @@ rama sacada de otra no conflictúa después del merge de la de abajo.
   commits siguen en la rama de arriba, porque salió de ella, y el aviso pide decidir si van. `stack-sync` lo hace.
 - `stack-sync.sh` retargetea antes de pushear: cambiar la base solo no dispara el CI, y con el push primero el PR
   quedaba en la base sin CI.
-- Va en `config/AGENTS.md` (Git), el hook `orquestar.sh` y `github-usage`; cada org lo repite en sus políticas
- .
+- Va en `config/AGENTS.md` (Git), el hook `orquestar.sh` y `github-usage`; cada org lo repite en sus políticas.
 
 ## Consecuencias
 
