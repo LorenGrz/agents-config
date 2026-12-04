@@ -380,6 +380,13 @@ clean_merged() {
     if jq -e --arg h "$head" 'any(.[]; .baseRefName == $h)' <<<"$open" >/dev/null 2>&1; then
       note "#$pr ($slug, $head): mergeado, pero hay un PR apilado encima; el worktree espera"; continue
     fi
+    # Cualquier PR abierto encima, también de otro: borrar su base remota lo cierra en GitHub. Si gh no
+    # contesta, no se borra (ADR 0073).
+    if ! above="$(tgh pr list --repo "$slug" --base "$head" --state open --json number --jq '.[].number' 2>/dev/null)"; then
+      note "#$pr ($slug, $head): mergeado, pero no pude ver si hay PR encima; no lo borro"; continue
+    elif [ -n "$above" ]; then
+      note "#$pr ($slug, $head): mergeado, pero el PR #${above//$'\n'/, #} apunta a esta rama; no la borro"; continue
+    fi
     if [ -n "$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
       note "#$pr ($slug, $head): mergeado, pero $path tiene cambios sin commitear; no lo borro"; continue
     fi

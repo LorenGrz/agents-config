@@ -19,6 +19,8 @@ rama sacada de otra no conflictúa después del merge de la de abajo.
   de abajo hacia arriba, y al mergearse el de abajo se retargetea a la base, trae `origin/<base>` y pushea.
 - Si el PR de abajo se cierra sin mergear, el de arriba pasa a la base de ese PR (2 cerrado: 3 pasa a 1); sus
   commits siguen en la rama de arriba, porque salió de ella, y el aviso pide decidir si van. `stack-sync` lo hace.
+- Una rama con un PR abierto encima (de cualquiera) no se borra: GitHub cierra ese PR y no se reabre. Primero
+  se retargetea el de arriba. `stack-sync` lo verifica con `gh pr list --base` y, si gh no contesta, no borra.
 - `stack-sync.sh` retargetea antes de pushear: cambiar la base solo no dispara el CI, y con el push primero el PR
   quedaba en la base sin CI.
 - Va en `config/AGENTS.md` (Git), el hook `orquestar.sh` y `github-usage`; cada org lo repite en sus políticas.
