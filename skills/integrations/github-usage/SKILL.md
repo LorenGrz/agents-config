@@ -57,6 +57,8 @@ some repos use `master`). Use that name wherever `<default>` appears.
    git branch -d <type>/<slug>
    git push origin --delete <type>/<slug>
    ```
+   Never delete a branch (remote above all) while an open PR targets it: GitHub closes that PR and it can't be
+   reopened. Check `gh pr list --base <type>/<slug> --state open` first; if one shows, retarget it (ADR 0073).
 
 8. **Update project context after merging into `<default>`/`main`/`master`.** If the merged changes alter stack, architecture, modules, env vars, deploy/infra, commands, or known issues, update the project's `AGENTS.md` (and `CLAUDE.md` only if it holds Claude-specific content) to match the code, refresh `.agents/CONTEXT.md` per `repository-context-maintainer`, commit it as `docs: update AGENTS.md after <branch> merge`, and push it in the same session. Skip only when nothing documented changed, and say so.
 

@@ -32,6 +32,7 @@ if [ "$1 $2" = "pr list" ]; then
     *" --author "*" --state merged "*) cat "$FAKE_GH/merged-mine.json" 2>/dev/null || echo '[]' ;;
     *" --author "*) cat "$FAKE_GH/open.json" ;;
     *" --state merged "*) head=$(sed -nE 's/.*--head ([^ ]+).*/\1/p' <<<"$*"); cat "$FAKE_GH/merged-$head.json" 2>/dev/null || echo '[]' ;;
+    *" --base fortyone "*) echo 77 ;;   # someone else's open PR on top of fortyone
     *" --state closed "*) head=$(sed -nE 's/.*--head ([^ ]+).*/\1/p' <<<"$*"); cat "$FAKE_GH/closed-$head.json" 2>/dev/null || echo '[]' ;;
   esac
 fi
@@ -76,6 +77,7 @@ branch eleven dev         # PR 11: conflicts with dev, but GitHub still says UNK
 branch twelve dev         # PR 12: merged, clean worktree at its head -> removed
 branch thirteen dev       # PR 13: merged, only pnpm's untracked files -> removed with --force
 branch fourteen dev       # PR 14: merged, another untracked file -> kept, notified once
+branch fortyone dev       # PR 41: merged, clean, but someone else's open PR targets it -> kept
 branch fifteen dev        # PR 15: up to date, someone else asked for changes -> review agent
 branch sixteen dev        # PR 16: up to date, only my own review -> nothing
 branch twentytwo dev      # PR 22: up to date, a PR comment by someone else -> review agent
@@ -159,8 +161,8 @@ echo '[{"number":30,"baseRefName":"main"}]' >"$W/gh/merged-qa.json"
 echo '[{"number":31,"baseRefName":"dev","mergedAt":null}]' >"$W/gh/closed-thirtyone.json"
 echo '[{"number":33,"baseRefName":"three","mergedAt":null}]' >"$W/gh/closed-thirtythree.json"
 echo '[{"number":5,"baseRefName":"dev","mergedAt":null}]' >"$W/gh/closed-three.json"   # an old closed PR of three: three is still open, so four is not moved
-printf '[{"number":1,"headRefName":"one","headRefOid":"%s"},{"number":12,"headRefName":"twelve","headRefOid":"%s"},{"number":13,"headRefName":"thirteen","headRefOid":"%s"},{"number":14,"headRefName":"fourteen","headRefOid":"%s"}]\n' \
-  "$(oid one)" "$(oid twelve)" "$(oid thirteen)" "$(oid fourteen)" >"$W/gh/merged-mine.json"
+printf '[{"number":41,"headRefName":"fortyone","headRefOid":"%s"},{"number":1,"headRefName":"one","headRefOid":"%s"},{"number":12,"headRefName":"twelve","headRefOid":"%s"},{"number":13,"headRefName":"thirteen","headRefOid":"%s"},{"number":14,"headRefName":"fourteen","headRefOid":"%s"}]\n' \
+  "$(oid fortyone)" "$(oid one)" "$(oid twelve)" "$(oid thirteen)" "$(oid fourteen)" >"$W/gh/merged-mine.json"
 
 bash "$SYNC" >/dev/null 2>&1; out="$(cat "$W/state/stack-sync.log")"
 anc() { git -C "$W/root/app-$1" merge-base --is-ancestor "origin/$2" HEAD; }
@@ -192,6 +194,7 @@ check "twenty, ready and behind dev but #3 is older: dev not brought" '! anc twe
 check "three, my oldest ready PR and behind dev (no conflict): gets origin/dev and is pushed" 'anc three dev && pushed three && grep -q "#3 .*atrás de dev" <<<"$out"'
 check "merged twelve: worktree and local branch removed" '[ ! -d "$W/root/app-twelve" ] && ! git -C "$R" rev-parse -q --verify refs/heads/twelve >/dev/null'
 check "merged twelve: remote branch deleted" '! git -C "$R" ls-remote --exit-code --heads origin twelve >/dev/null'
+check "merged fortyone with someone else's open PR on top: worktree and remote branch kept" '[ -d "$W/root/app-fortyone" ] && git -C "$R" ls-remote --exit-code --heads origin fortyone >/dev/null && grep -q "#41 .*el PR #77 apunta a esta rama" <<<"$out"'
 check "merged one keeps its worktree: two is stacked on it" '[ -d "$W/root/app-one" ] && grep -q "#1.*apilado encima" <<<"$out"'
 check "merged thirteen with only pnpm's untracked files: worktree and branch removed" '[ ! -d "$W/root/app-thirteen" ] && ! git -C "$R" rev-parse -q --verify refs/heads/thirteen >/dev/null'
 check "merged fourteen with another untracked file: kept, and the log names the file" '[ -f "$W/root/app-fourteen/notas.txt" ] && grep -q "#14.*lo frena: notas.txt" <<<"$out"'
