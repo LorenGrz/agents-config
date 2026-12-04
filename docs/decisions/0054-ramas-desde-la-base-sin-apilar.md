@@ -1,6 +1,6 @@
 # 0054 — Toda rama sale de la base, sin apilar
 
-Estado: aceptado (2026-11-24).
+Estado: reemplazado por 0073 (2026-12-04). Aceptado el 2026-11-24.
 
 ## Contexto
 

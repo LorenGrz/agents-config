@@ -76,7 +76,8 @@ rule 7), and then the org's own git skill states the exception.
   branch named after what it solves, cut from the remote base: `git fetch` then
   `git checkout -b <type>/<scope>-<topic> origin/<base>`. If the base branch does not exist yet, cut from
   `origin/main` and rebase onto the base when it appears. Check before the first commit with
-  `git merge-base --is-ancestor origin/<base> HEAD`. Never stack a task on an old working branch.
+  `git merge-base --is-ancestor origin/<base> HEAD`. A task that needs code from the user's own open PR nests on
+  that PR's branch instead (`AGENTS.md` Git, ADR 0073); never on an old working branch or someone else's PR.
 - **Ask before every push or PR**, even when the plan already mentions it. A slash command the user invokes
   for that run (e.g. a ship command) counts as asking.
 - **PR flow.** Before `gh pr create`, the committed diff is reviewed through the `review-handoff` skill; the
@@ -130,7 +131,7 @@ Loren's open PRs are kept mergeable without asking (ADR 0032, 0041, 0043-0045); 
 - Everything runs from the precheck of the Orca automation «stack-sync: conflictos de PR» (every 2 min in work
   hours, only while Orca is open; no systemd timer): `scripts/stack-sync.sh --precheck` asks GitHub with an ETag
   whether any PR changed and only then syncs: merges the base into each PR branch in its worktree and pushes,
-  retargets a stacked PR when its base merged, and opens a Claude in the worktree of each conflicting PR
+  retargets a nested PR when its base merged (retarget first, then push, so CI runs), and opens a Claude in the worktree of each conflicting PR
   (`orca agent launch`), which resolves, commits and pushes (no force), fast: only a real logic conflict runs
   the related tests, never lint or the whole suite; its tab stays open. Every stack-sync agent (conflict, review,
   red CI) commits and pushes only through `scripts/stack-sync-git.sh`, which a work repo's `ask` on

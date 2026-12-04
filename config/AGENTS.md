@@ -157,9 +157,12 @@ The learning roadmap and current stage are personal: see your profile and the `r
 - If the repo has `scripts/gh-flow.sh` (repos scaffolded with `project-init`), use it: the repo's AGENTS.md
   flow (base `dev`, PR + squash) overrides this section.
 - Every branch starts from the repo's base (`origin/dev`, or the default branch without `dev`) and its PR
-  targets that base: never stack a branch on another open PR, because a PR against a non-base branch runs
-  no CI (ADR 0054). Before branching, check whether the task needs code from an unmerged PR; if it does,
-  tell the user instead of stacking (wait for that merge, or add the task to that PR).
+  targets that base, unless the task needs code from one of the user's own open PRs: then it nests on that
+  PR's branch (the top of the chain) and its PR targets that branch, so its diff shows only the new change
+  (ADR 0073). Never nest on someone else's PR. Nesting needs PRs merged into the base with a merge commit,
+  never squash (squash makes the branch above conflict). A nested PR runs no CI until its base is the trunk:
+  keep it current by merging the branch below, merge bottom-up only, and when the PR below merges, retarget
+  the one above to the base, merge `origin/<base>` and push (that push runs CI; stack-sync does it).
 - Assume the worktree may already be dirty; inspect `git status --short` before committing.
 - Prefer non-interactive git commands: inline `-m` messages, never open an editor, never `-i`.
 - Never use destructive commands like `git reset --hard` or checkout-based reverts unless the user
