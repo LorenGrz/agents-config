@@ -139,7 +139,7 @@ Loren's open PRs are kept mergeable without asking (ADR 0032, 0041, 0043-0045); 
   red CI) commits and pushes only through `scripts/stack-sync-git.sh`, which a work repo's `ask` on
   `git commit`/`git push` doesn't stop and which only works in a worktree with its live busy mark (ADR 0060).
 - A merged PR of mine loses its worktree, its session and its branch, local and remote (only when clean, at the
-  PR head and with nothing stacked on it; pnpm's untracked `pnpm-lock.yaml`/`pnpm-workspace.yaml` don't block it,
+  PR head or with nothing outside the PR's base (ADR 0075), and with nothing stacked on it; pnpm's untracked `pnpm-lock.yaml`/`pnpm-workspace.yaml` don't block it,
   any other untracked file keeps it and is notified once, ADR 0046). The precheck always exits 1, so the automation itself starts nothing.
 - Install: `orca automations create` from ADR 0043 with the trigger, precheck and prompt of ADR 0045. Watch:
   `orca automations runs --id <id> --json`, log `~/.local/state/stack-sync/stack-sync.log`, failures in
