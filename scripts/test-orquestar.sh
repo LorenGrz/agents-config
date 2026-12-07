@@ -25,6 +25,8 @@ check "leads close on their own: no --keep-open by default (ADR 0064)" \
   '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" != *"<modelo de líder> --keep-open"* ]]'
 check "review fixes go through send to the dispatch" \
   '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" == *"send --to dispatch:"* ]]'
+check "a visible change takes screenshots before the review and Standards gets the previews" \
+  '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" == *"vistas previas"* ]]'
 check "a dependent ticket uses an Orca task with --deps" \
   '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" == *"--deps"* ]]'
 check "Continuar picked stays silent" '[ -z "$(answered "{\"answers\":{\"q\":\"Continuar\"}}")" ]'
