@@ -6,8 +6,13 @@
 #   - no PR: the HEAD is in origin/<default> but off its first-parent chain, i.e. it came in through a
 #     --no-ff merge that was pushed (the personal-repo flow). A fresh branch with no commits of its own sits
 #     on that chain, so it is never taken; a fast-forward merge is not detected either (kept, the safe side).
+#   - a merged PR whose head differs, when the worktree has nothing outside the PR's base (a base merged in after
+#     the PR merged, or the branch left at the merge commit; worktree-sin-nada-propio.sh, ADR 0075).
 # A worktree is removed only when it is clean, so nothing uncommitted is lost. No fetch: a stale origin ref
 # only delays the cleanup. Never breaks the session: any failure exits 0 in silence, ~10 s budget.
+# Also (ADR 0075): Orca removes it first, so its list stays clean; a worktree with no merged PR, or detached, that
+# has nothing outside the base and saw no use in 24 h is only reported; a sibling folder <repo>-* that is no longer
+# a worktree and holds only build caches is deleted; an Orca entry <repo>-* whose folder is gone is removed.
 #
 # Usage (hook): reads the SessionStart JSON on stdin (`cwd`), prints additionalContext when it deleted something.
 #   worktree-cleanup.sh --cwd <dir> [--dry-run]   manual run: plain-text summary; --dry-run only lists.
@@ -16,6 +21,8 @@ set -uo pipefail
 BUDGET=10   # seconds for the whole run
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CALL_MAX=5  # seconds for one gh call
+ORCA="${WORKTREE_CLEANUP_ORCA:-orca}"  # the tests point it at a fake
+CACHES='.next node_modules .turbo'    # a leftover folder with only these is deleted
 
 manual=0; dry=0; cwd=""
 while [ $# -gt 0 ]; do
@@ -39,10 +46,60 @@ gh_merged() {
   local t; t="$(left)"; [ "$t" -gt 0 ] || return 1
   [ "$t" -le "$CALL_MAX" ] || t="$CALL_MAX"
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$t" gh pr list --repo "$1" --head "$2" --state merged --json number,headRefOid --limit 1
+    timeout "$t" gh pr list --repo "$1" --head "$2" --state merged --json number,headRefOid,baseRefName --limit 1
   else
-    gh pr list --repo "$1" --head "$2" --state merged --json number,headRefOid --limit 1
+    gh pr list --repo "$1" --head "$2" --state merged --json number,headRefOid,baseRefName --limit 1
   fi
+}
+
+# orca_call <args...>: the Orca CLI within the budget; fails when it is missing, slow or refuses
+orca_call() {
+  local t; t="$(left)"; [ "$t" -gt 0 ] || return 1
+  [ "$t" -le "$CALL_MAX" ] || t="$CALL_MAX"
+  command -v "$ORCA" >/dev/null 2>&1 || return 1
+  timeout "$t" "$ORCA" "$@"
+}
+
+# idle_24h <worktree>: no checkout, commit or index change in 24 h (the mtimes of its git dir's HEAD, index, log)
+idle_24h() {
+  local gd; gd="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
+  local recent; recent="$(find "$gd/HEAD" "$gd/index" "$gd/logs/HEAD" -maxdepth 0 -mmin -1440 2>/dev/null)" || return 1
+  [ -z "$recent" ]
+}
+
+# leftovers <main-worktree>: sibling folders <repo>-* that are no longer worktrees and hold only build caches
+leftovers() {
+  local main="$1" d f prune=() c
+  local registered; registered="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')"
+  for d in "$main"-*/; do
+    d="${d%/}"
+    [ -d "$d" ] && [ ! -L "$d" ] && [ ! -e "$d/.git" ] || continue
+    grep -qxF "$d" <<<"$registered" && continue
+    case "$cwd_real/" in "$d"/*) continue ;; esac
+    prune=(); for c in $CACHES; do prune+=(-path "$d/$c" -o); done
+    # sin find (o si falla) no se borra: una salida vacía por error parecería una carpeta sin nada
+    f="$(find "$d" \( "${prune[@]}" -false \) -prune -o ! -type d -print -quit 2>/dev/null)" || continue
+    [ -z "$f" ] || continue
+    if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): borraría $d (ya no es worktree, solo caché)"); continue; fi
+    rm -rf "$d" && lines+=("worktree-cleanup: borré $d (ya no era worktree, solo tenía caché)")
+  done
+}
+
+# orca_stale <prefix...>: Orca entries under <main>-* whose folder no longer exists
+orca_stale() {
+  [ "$#" -gt 0 ] || return 0
+  local json p pre
+  json="$(orca_call worktree list --json 2>/dev/null)" || return 0
+  while IFS= read -r p; do
+    [ -n "$p" ] && [ ! -e "$p" ] || continue
+    for pre in "$@"; do
+      case "$p" in "$pre"*) ;; *) continue ;; esac
+      if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): quitaría de Orca $p (la carpeta ya no existe)"); break; fi
+      orca_call worktree rm --worktree "path:$p" --json >/dev/null 2>&1 &&
+        lines+=("worktree-cleanup: quité de Orca $p (la carpeta ya no existía)")
+      break
+    done
+  done < <(jq -r '.result.worktrees[]? | select(.isMainWorktree | not) | .path // empty' <<<"$json" 2>/dev/null)
 }
 
 # Process the linked worktrees of one repo (any of its worktrees as $1).
@@ -64,6 +121,7 @@ clean_repo() {
   local porcelain; porcelain="$(git -C "$any" worktree list --porcelain 2>/dev/null)" || return 0
   main="$(printf '%s\n' "$porcelain" | sed -n '1s/^worktree //p')"
   [ -n "$main" ] || return 0
+  prefixes+=("$main-")
 
   # one record per blank-line-separated block; the first block is the main worktree
   local -a recs=()
@@ -80,27 +138,34 @@ clean_repo() {
     path="$(printf '%s' "$rec" | sed -n 's/^worktree //p' | head -n1)"
     branch="$(printf '%s' "$rec" | sed -n 's#^branch refs/heads/##p' | head -n1)"
     printf '%s' "$rec" | grep -qE '^(locked|prunable|bare)' && continue
-    [ -n "$path" ] && [ -n "$branch" ] && [ -d "$path" ] || continue
+    [ -n "$path" ] && [ -d "$path" ] || continue
     case "$branch" in main|master|dev|develop) continue ;; esac
     # never the worktree that holds the session
     case "$cwd_real/" in "$path"/*) continue ;; esac
     # a. dirty: not touched
     [ -z "$(git -C "$path" status --porcelain 2>/dev/null)" ] || continue
-    local json num oid head reason=""
+    local json num oid mbase head reason=""
     head="$(git -C "$path" rev-parse HEAD 2>/dev/null)" || continue
-    # b. merged PR whose head is exactly what is checked out here
-    if [ -n "$slug" ] && json="$(gh_merged "$slug" "$branch" 2>/dev/null)"; then
-      num="$(printf '%s' "$json" | jq -r '.[0].number // empty' 2>/dev/null)"
-      oid="$(printf '%s' "$json" | jq -r '.[0].headRefOid // empty' 2>/dev/null)"
-      [ -n "$num" ] && [ "$head" = "$oid" ] && reason="PR #$num mergeado"
+    # b. merged PR whose head is what is checked out here, or with nothing outside the PR's base (ADR 0075)
+    if [ -n "$branch" ] && [ -n "$slug" ] && json="$(gh_merged "$slug" "$branch" 2>/dev/null)"; then
+      IFS=$'\t' read -r num oid mbase <<<"$(jq -r '.[0] // empty | [.number, .headRefOid, (.baseRefName // "")] | @tsv' <<<"$json" 2>/dev/null)"
+      if [ -n "$num" ] && { [ "$head" = "$oid" ] ||
+           { [ -n "$mbase" ] && bash "$HERE/worktree-sin-nada-propio.sh" "$path" "origin/$mbase" "$oid"; }; }; then
+        reason="PR #$num mergeado"
+      fi
     fi
     # c. no PR: pushed --no-ff merge (in the base, off its first-parent chain)
-    if [ -z "$reason" ] && [ -n "$firstparent" ] \
+    if [ -z "$reason" ] && [ -n "$branch" ] && [ -n "$firstparent" ] \
       && git -C "$path" merge-base --is-ancestor "$head" "$base" 2>/dev/null \
       && ! grep -qxF "$head" <<<"$firstparent"; then
       reason="mergeada en $base"
     fi
-    [ -n "$reason" ] || continue
+    if [ -z "$reason" ]; then
+      # Sin PR mergeado (o sin rama): solo se avisa, Loren decide si terminó (ADR 0075).
+      [ -n "$base" ] && bash "$HERE/worktree-sin-nada-propio.sh" "$path" "$base" && idle_24h "$path" &&
+        lines+=("worktree-cleanup: $path (${branch:-sin rama}) no tiene nada fuera de $base y lleva 24 h sin uso; si terminó: $ORCA worktree rm --worktree path:$path")
+      continue
+    fi
     # d. remove (no --force: git refuses when it is not safe); -D because a squash merge leaves the branch "unmerged"
     if [ "$dry" -eq 1 ]; then
       lines+=("worktree-cleanup (dry-run): borraría $path (rama $branch, $reason)")
@@ -112,8 +177,12 @@ clean_repo() {
       lines+=("worktree-cleanup: no borré $path (rama $branch, $reason): tiene procesos corriendo")
       continue
     fi
-    git -C "$main" worktree remove "$path" >/dev/null 2>&1 || continue
-    git -C "$main" branch -D "$branch" >/dev/null 2>&1
+    # Orca primero, así no queda en su lista; sin Orca (o si no lo maneja), git. La rama se borra aparte: el
+    # --delete-branch de Orca conserva la que no puede probar mergeada (squash) y falla al reintentar.
+    orca_call worktree rm --worktree "path:$path" --json >/dev/null 2>&1 ||
+      git -C "$main" worktree remove "$path" >/dev/null 2>&1 || continue
+    git -C "$main" worktree prune >/dev/null 2>&1
+    [ -n "$branch" ] && git -C "$main" branch -D "$branch" >/dev/null 2>&1
     lines+=("worktree-cleanup: borré $path (rama $branch, $reason)")
   done
   return 0
@@ -132,6 +201,7 @@ main() {
 
   if git -C "$cwd_real" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     clean_repo "$cwd_real"
+    [ "${#prefixes[@]}" -gt 0 ] && leftovers "${prefixes[0]%-}"
   else
     # a folder that groups repos: each direct child with its own .git directory (dedup by main worktree)
     local d seen=$'\n' mainwt
@@ -142,11 +212,14 @@ main() {
       seen="$seen$mainwt"$'\n'
       clean_repo "${d%/}"
     done
+    local pre; for pre in "${prefixes[@]}"; do leftovers "${pre%-}"; done
   fi
+  orca_stale "${prefixes[@]}"
   return 0
 }
 
 cwd_real=""
+prefixes=()
 main 2>/dev/null || true
 
 if [ "${#lines[@]}" -gt 0 ]; then
