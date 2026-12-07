@@ -36,6 +36,8 @@ if [ "$1 $2" = "pr list" ]; then
     *" --state closed "*) head=$(sed -nE 's/.*--head ([^ ]+).*/\1/p' <<<"$*"); cat "$FAKE_GH/closed-$head.json" 2>/dev/null || echo '[]' ;;
   esac
 fi
+# pr view <n> --json state: OPEN unless $FAKE_GH/state-<n> says otherwise (the PR merged meanwhile)
+[ "$1 $2" = "pr view" ] && { cat "$FAKE_GH/state-$3" 2>/dev/null || echo OPEN; }
 [ "$1 $2 $3" = "pr edit 34" ] && [ -f "$FAKE_GH/edit-34-fails" ] && exit 1
 if [ "$1" = api ]; then printf 'HTTP/2.0 %s OK\r\nEtag: "e1"\r\n\r\n[]\n' "$(cat "$FAKE_GH/api-status")"; fi
 exit 0
@@ -79,6 +81,10 @@ branch twelve dev         # PR 12: merged, clean worktree at its head -> removed
 branch thirteen dev       # PR 13: merged, only pnpm's untracked files -> removed with --force
 branch fourteen dev       # PR 14: merged, another untracked file -> kept, notified once
 branch fortyone dev       # PR 41: merged, clean, but someone else's open PR targets it -> kept
+branch fortytwo dev       # PR 42: squash-merged, then dev merged on top and pushed (cx-923) -> removed
+branch fortythree dev     # PR 43: merged with a merge commit, branch moved to it (cx-943) -> removed
+branch fortyfour dev      # PR 44: squash-merged, dev merged on top, then an own commit -> kept
+branch fortyfive three    # PR 45: stacked on three, merged between the PR list and the merge -> nothing merged
 branch fifteen dev        # PR 15: up to date, someone else asked for changes -> review agent
 branch sixteen dev        # PR 16: up to date, only my own review -> nothing
 branch twentytwo dev      # PR 22: up to date, a PR comment by someone else -> review agent
@@ -113,6 +119,15 @@ echo dirty >"$W/root/app-six/six.txt"
 echo lock >"$W/root/app-four/pnpm-lock.yaml"   # untracked: must not block four
 echo lock >"$W/root/app-thirteen/pnpm-lock.yaml"; echo ws >"$W/root/app-thirteen/pnpm-workspace.yaml"
 echo notes >"$W/root/app-fourteen/notas.txt"
+# 42 y 44: squash a dev y después dev traído a la rama; 43: merge commit y la rama movida a él
+o42="$(git -C "$W/root/app-fortytwo" rev-parse HEAD)"; o43="$(git -C "$W/root/app-fortythree" rev-parse HEAD)"; o44="$(git -C "$W/root/app-fortyfour" rev-parse HEAD)"
+for b in fortytwo fortyfour; do git -C "$R" merge -q --squash "origin/$b" >/dev/null 2>&1; git -C "$R" commit -qm "squash $b"; done
+git -C "$R" merge -q --no-ff origin/fortythree -m "Merge pull request #43"; git -C "$R" push -q origin dev
+for b in fortytwo fortyfour; do git -C "$W/root/app-$b" fetch -q; git -C "$W/root/app-$b" merge -q --no-edit origin/dev; done
+git -C "$W/root/app-fortytwo" push -q origin fortytwo
+c "$W/root/app-fortyfour" own.txt after-merge
+git -C "$W/root/app-fortythree" fetch -q; git -C "$W/root/app-fortythree" merge -q --ff-only origin/dev
+echo MERGED >"$W/gh/state-45"
 c "$W/root/app-seven" local.txt not-pushed
 c "$W/root/app-ten" ten-merge.txt not-pushed
 c "$W/root/app-twenty" twenty-2.txt pushed; git -C "$W/root/app-twenty" push -q origin twenty; git -C "$W/root/app-twenty" reset -q --hard HEAD~1
@@ -154,6 +169,7 @@ printf '[%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
   "$(row 27 twentyseven dev MERGEABLE | sed 's/}$/,"isDraft":true}/')" \
   "$(row 28 twentyeight qa MERGEABLE | sed 's/}$/,"isDraft":true}/')" \
   >"$W/gh/open.json"
+jq -c --argjson r "$(row 45 fortyfive three MERGEABLE)" '. + [$r]' "$W/gh/open.json" >"$W/gh/open.tmp" && mv "$W/gh/open.tmp" "$W/gh/open.json"
 }
 write_open
 echo '[{"number":1}]' >"$W/gh/merged-one.json"
@@ -162,8 +178,8 @@ echo '[{"number":30,"baseRefName":"main"}]' >"$W/gh/merged-qa.json"
 echo '[{"number":31,"baseRefName":"dev","mergedAt":null}]' >"$W/gh/closed-thirtyone.json"
 echo '[{"number":33,"baseRefName":"three","mergedAt":null}]' >"$W/gh/closed-thirtythree.json"
 echo '[{"number":5,"baseRefName":"dev","mergedAt":null}]' >"$W/gh/closed-three.json"   # an old closed PR of three: three is still open, so four is not moved
-printf '[{"number":41,"headRefName":"fortyone","headRefOid":"%s"},{"number":1,"headRefName":"one","headRefOid":"%s"},{"number":12,"headRefName":"twelve","headRefOid":"%s"},{"number":13,"headRefName":"thirteen","headRefOid":"%s"},{"number":14,"headRefName":"fourteen","headRefOid":"%s"}]\n' \
-  "$(oid fortyone)" "$(oid one)" "$(oid twelve)" "$(oid thirteen)" "$(oid fourteen)" >"$W/gh/merged-mine.json"
+printf '[{"number":42,"headRefName":"fortytwo","headRefOid":"%s","baseRefName":"dev"},{"number":43,"headRefName":"fortythree","headRefOid":"%s","baseRefName":"dev"},{"number":44,"headRefName":"fortyfour","headRefOid":"%s","baseRefName":"dev"},{"number":41,"headRefName":"fortyone","headRefOid":"%s"},{"number":1,"headRefName":"one","headRefOid":"%s"},{"number":12,"headRefName":"twelve","headRefOid":"%s"},{"number":13,"headRefName":"thirteen","headRefOid":"%s"},{"number":14,"headRefName":"fourteen","headRefOid":"%s"}]\n' \
+  "$o42" "$o43" "$o44" "$(oid fortyone)" "$(oid one)" "$(oid twelve)" "$(oid thirteen)" "$(oid fourteen)" >"$W/gh/merged-mine.json"
 
 bash "$SYNC" >/dev/null 2>&1; out="$(cat "$W/state/stack-sync.log")"
 anc() { git -C "$W/root/app-$1" merge-base --is-ancestor "origin/$2" HEAD; }
@@ -197,6 +213,10 @@ check "three, my oldest ready PR and behind dev (no conflict): gets origin/dev a
 check "merged twelve: worktree and local branch removed" '[ ! -d "$W/root/app-twelve" ] && ! git -C "$R" rev-parse -q --verify refs/heads/twelve >/dev/null'
 check "merged twelve: remote branch deleted" '! git -C "$R" ls-remote --exit-code --heads origin twelve >/dev/null'
 check "merged fortyone with someone else's open PR on top: worktree and remote branch kept" '[ -d "$W/root/app-fortyone" ] && git -C "$R" ls-remote --exit-code --heads origin fortyone >/dev/null && grep -q "#41 .*el PR #77 apunta a esta rama" <<<"$out"'
+check "merged fortytwo, squashed and with dev merged on top: worktree and branch removed (ADR 0075)" '[ ! -d "$W/root/app-fortytwo" ] && ! git -C "$R" rev-parse -q --verify refs/heads/fortytwo >/dev/null'
+check "merged fortythree, its branch at the merge commit: worktree removed" '[ ! -d "$W/root/app-fortythree" ]'
+check "merged fortyfour with an own commit after dev: kept and logged" '[ -d "$W/root/app-fortyfour" ] && grep -q "#44 .*commits que no están en dev" <<<"$out"'
+check "fortyfive, merged between the PR list and the merge: nothing merged nor pushed" '! anc fortyfive three && grep -q "#45 .*ya no está abierto (MERGED)" <<<"$out"'
 check "merged one keeps its worktree: two is stacked on it" '[ -d "$W/root/app-one" ] && grep -q "#1.*apilado encima" <<<"$out"'
 check "merged thirteen with only pnpm's untracked files: worktree and branch removed" '[ ! -d "$W/root/app-thirteen" ] && ! git -C "$R" rev-parse -q --verify refs/heads/thirteen >/dev/null'
 check "merged fourteen with another untracked file: kept, and the log names the file" '[ -f "$W/root/app-fourteen/notas.txt" ] && grep -q "#14.*lo frena: notas.txt" <<<"$out"'
