@@ -1,13 +1,13 @@
 ---
 name: review-handoff
-description: Use when a PR is about to be opened, a Plan L is about to be merged, or the user asks for a review of a diff by a separate agent or another model - builds two reviewer briefs (Standards and Spec), sends them in parallel through the current harness (Claude Code, T3 Code or Orca) and runs the findings loop.
+description: Use when a PR is about to be opened, a Plan L is about to be merged, or the user asks for a review of a diff by a separate agent or another model - builds two reviewer briefs (Standards and Spec), sends them in parallel (or both to one reviewer in Plan S on a personal repo) through the current harness (Claude Code, T3 Code or Orca) and runs the findings loop.
 ---
 
 # review-handoff
 
 ## Objective
 
-Two separate reviewer agents check the committed diff, one axis each, before the PR is opened or the Plan L
+Two separate reviewer agents (one in Plan S on a personal repo, see below) check the committed diff, one axis each, before the PR is opened or the Plan L
 is merged: **Standards** (the repo's documented rules and a smell baseline, and the CI checks run once) and
 **Spec** (the diff against the ticket or spec). They never edit, and neither is the session that wrote the
 code. The two reports stay apart: code can follow every rule and build the wrong thing, or the reverse.
@@ -18,9 +18,9 @@ code. The two reports stay apart: code can follow every rule and build the wrong
 - The user asks for a review of a diff, by the default reviewer or by another provider's model.
 - Started by the parent session, one pair per PR, in parallel (ADR 0048, 0052); back and front of one PR go
   to the same pair.
-- **Single reviewer** (ADR 0076): in Plan S on a repo that matches no organization, one reviewer gets both
-  briefs in one message (`Axis: Standards and Spec`), runs the checks once and still returns two separate
-  reports. Plan L and organization repos keep the pair.
+- **Single reviewer** (ADR 0076): in Plan S on a repo that matches no organization, one reviewer gets one brief
+  with both axes (`Axis: Standards and Spec`, every "Standards only" and "Spec only" line kept, Standards
+  permissions), runs the checks once and still returns two separate reports. Its re-review is one run. Plan L and organization repos keep the pair.
 
 ## Workflow
 
@@ -58,11 +58,11 @@ code. The two reports stay apart: code can follow every rule and build the wrong
    Docs-only diff: list every rule, command, path or fact that was there before and is missing after.
    ```
 
-4. Send both in one message (the single reviewer gets both briefs in its one message). Never poll.
+4. Send both in one message (the single reviewer gets its one combined brief). Never poll.
 
    | Reviewer | Claude Code CLI | T3 Code | Orca |
    |---|---|---|---|
-   | Default (`reviewer`) | Two `reviewer` subagents, one brief each | Two `reviewer` subagents when the thread runs on Claude; otherwise two `delegate_task` with `role: "review"` to the reviewer's model | Two Orca workers on the reviewer's model (`orchestration`) |
+   | Default (`reviewer`) | Two `reviewer` subagents, one brief each (single reviewer: one subagent) | Two `reviewer` subagents when the thread runs on Claude; otherwise two `delegate_task` with `role: "review"` to the reviewer's model | Two Orca workers on the reviewer's model (`orchestration`) |
    | Another provider, on request | Save each brief outside the worktree (it must stay clean); from the worktree, run `~/.agents/skills/meta/gemini-delegate/scripts/gemini-delegate.sh run -f <brief> --model <id from "agy models">` once per brief as a background Bash command and read the whole file at the `log:` path it prints (stdout shows only the last 40 lines). Codex: `/codex:review --base <base>` (`codex-review`); it takes no brief, so judge its report by that skill's rules, not by step 5 | `delegate_task` per brief with `role: "review"`, `mode: "async"` and that provider, model and options as `target` | Orca workers of that agent, one per brief; their `worker_done` brings the result |
 
 5. A Standards result without findings and check output, or a Spec result without findings, is a failed
