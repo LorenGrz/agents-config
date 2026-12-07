@@ -6,7 +6,7 @@ suma la limpieza de lo mergeado.
 ## Contexto
 
 Con 0044, la automatización corría cada 10 minutos y, si había conflictos, lanzaba un solo Claude en la carpeta
-de CX que entraba a cada worktree. Loren pidió tres cosas: reaccionar apenas cambia un PR (lo mergee quien lo
+del workspace que entraba a cada worktree. Loren pidió tres cosas: reaccionar apenas cambia un PR (lo mergee quien lo
 mergee), que cada conflicto se resuelva en una sesión abierta en el worktree de ese PR, y que al mergearse un PR
 se borren su worktree, su sesión y su rama, local y remota. Un trigger real al mergear no es posible sin tocar
 los repos de la org (webhook o GitHub Actions con un runner local), así que se consulta seguido y barato.

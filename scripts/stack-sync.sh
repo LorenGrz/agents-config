@@ -154,7 +154,7 @@ merge_and_push() {
     return 0
   fi
   # La lista de PR abiertos puede tener segundos: si el PR se mergeó en el medio, traer la base dejaría un commit
-  # que no está en el PR y la limpieza no borraría el worktree (cx-923, 2026-12-04; ADR 0075).
+  # que no está en el PR y la limpieza no borraría el worktree (2026-12-04; ADR 0075).
   local estado; estado="$(tgh pr view "$pr" --repo "$slug" --json state --jq .state 2>/dev/null)"
   if [ "$estado" != OPEN ]; then
     note "#$pr ($slug, $branch): $why, pero el PR ya no está abierto (${estado:-sin respuesta}); no traigo $ref"
@@ -438,7 +438,7 @@ clean_merged() {
 
 # Ramas fijas: un PR que apunta a una de ellas no está apilado y nunca se retargetea. qa también: tiene un PR
 # mergeado a main (el pase a producción), y sin esto un hotfix a qa se leía como apilado sobre un PR mergeado,
-# recibía origin/main y su base pasaba a main en cada pasada (#555 de CX, 2026-12-01).
+# recibía origin/main y su base pasaba a main en cada pasada (2026-12-01).
 fixed_branch() { case "$1" in "$trunk" | main | master | qa) return 0 ;; esac; return 1; }
 
 # PRs, bottom-up: trunk-based first, then those stacked on them (depth by base chain)

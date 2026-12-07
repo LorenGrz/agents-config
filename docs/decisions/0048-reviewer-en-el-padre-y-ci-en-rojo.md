@@ -6,7 +6,7 @@ Ajustado por [0074](0074-capturas-al-standards.md): con un cambio visible, el St
 
 ## Contexto
 
-En el PR B de Difusiones de CX (2026-11-20), el líder lanzó su propio reviewer, corrió lint, typecheck y la suite
+En un PR de un repo de trabajo (2026-11-20), el líder lanzó su propio reviewer, corrió lint, typecheck y la suite
 y verificó en Playwright. Después la sesión padre volvió a correr los checks: tres corridas de lo mismo y un
 brief largo, mucho gasto de tokens. Loren definió el flujo: el worker recibe el contexto justo, resuelve con las
 skills de su repo y le contesta al padre, sin testear. El padre lanza el reviewer, en paralelo, sin contexto de
@@ -20,7 +20,7 @@ más. Y un PR no se queda trabado: si el CI falla, también se arregla solo.
   las rutas de skills que el repo no expone. Nada que el repo ya le da.
 - **Padre**: al volver cada líder lanza un `reviewer` por líder, en paralelo, con solo el diff y el ticket. El
   reviewer corre los checks una vez; nadie los vuelve a correr. Lo chico vuelve al líder; lo grande, al usuario.
-- **Arranque y cierre** (en CX, `cx-pr`): antes de analizar se trae `dev` y se miran los PR abiertos; al empezar
+- **Arranque y cierre** (según la política del producto): antes de analizar se trae `dev` y se miran los PR abiertos; al empezar
   un ticket, Jira a «In Progress» y PR en borrador; terminado y pusheado, PR listo + ticket a pruebas + comentario
   de cierre, todo junto y sin OK aparte.
 - **stack-sync, paso 6**: un check del CI en FAILURE, ERROR, TIMED_OUT o STARTUP_FAILURE sobre la punta de un PR

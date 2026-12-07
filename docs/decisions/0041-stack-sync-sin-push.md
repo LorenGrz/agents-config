@@ -4,7 +4,7 @@ Estado: aceptado (2026-11-19). Ajusta 0032. La parte del push la reemplaza 0042.
 
 ## Contexto
 
-El 2026-11-19 el PR #497 de CX quedó con conflictos después de que se mergearon otros PR a `dev`, y
+El 2026-11-19 un PR de un repo de trabajo quedó con conflictos después de que se mergearon otros PR a `dev`, y
 `stack-sync` no lo resolvió. El log mostraba que desde hacía horas salteaba todos los worktrees con «tiene
 cambios sin commitear». La causa era un `pnpm-lock.yaml` sin trackear: `pnpm` lo genera al correr los scripts
 en repos cuyo lockfile oficial es `package-lock.json`. Los salteos van solo al log, así que nadie lo veía.

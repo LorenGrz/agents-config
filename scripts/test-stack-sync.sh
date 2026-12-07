@@ -81,8 +81,8 @@ branch twelve dev         # PR 12: merged, clean worktree at its head -> removed
 branch thirteen dev       # PR 13: merged, only pnpm's untracked files -> removed with --force
 branch fourteen dev       # PR 14: merged, another untracked file -> kept, notified once
 branch fortyone dev       # PR 41: merged, clean, but someone else's open PR targets it -> kept
-branch fortytwo dev       # PR 42: squash-merged, then dev merged on top and pushed (cx-923) -> removed
-branch fortythree dev     # PR 43: merged with a merge commit, branch moved to it (cx-943) -> removed
+branch fortytwo dev       # PR 42: squash-merged, then dev merged on top and pushed -> removed
+branch fortythree dev     # PR 43: merged with a merge commit, branch moved to it -> removed
 branch fortyfour dev      # PR 44: squash-merged, dev merged on top, then an own commit -> kept
 branch fortyfive three    # PR 45: stacked on three, merged between the PR list and the merge -> nothing merged
 branch fifteen dev        # PR 15: up to date, someone else asked for changes -> review agent

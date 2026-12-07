@@ -5,7 +5,7 @@ Estado: aceptado (2026-12-01). Ajusta 0032 y 0049.
 ## Contexto
 
 stack-sync tomaba como rama fija solo el trunk, `main` y `master`; cualquier otra base era la rama de un PR
-apilado. Un hotfix de CX va a `qa`, y `qa` tiene PR mergeados a `main` (los pases a producción). Para el #555,
+apilado. En un repo de trabajo, un hotfix va a `qa`, y `qa` tiene PR mergeados a `main` (los pases a producción). Para uno de esos PR,
 stack-sync leyó «el PR de abajo (qa) se mergeó a main»: mergeó `origin/main` en la rama y cambió la base a `main`,
 y lo repitió en cada pasada aunque se la volviera a poner en `qa`.
 

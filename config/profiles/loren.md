@@ -30,7 +30,7 @@ JavaScript -> Node.js -> TypeScript -> React -> NestJS -> Supabase + WebSockets 
 
 ## Pull requests
 
-- One ticket per PR, in every repo, also where the org allows more (CX's `cx-pr` allows 3).
+- One ticket per PR, in every repo, also where an org's policy allows more.
 - When analyzing tickets (`jira-ticket-review` included), still mark which ones could be grouped, even with
   different functionality, as a suggestion only: each still gets its own PR.
 

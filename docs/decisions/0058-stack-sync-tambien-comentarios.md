@@ -4,7 +4,7 @@ Estado: aceptado (2026-11-24). Ajusta 0047.
 
 ## Contexto
 
-El 2026-11-24, en el #510 de CX, el revisor dejó sus pedidos como comentario del PR, no como review. stack-sync
+El 2026-11-24, en un PR de un repo de trabajo, el revisor dejó sus pedidos como comentario del PR, no como review. stack-sync
 solo miraba las reviews (0047), así que no abrió el agente.
 
 ## Decisión

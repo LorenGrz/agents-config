@@ -1,7 +1,7 @@
 # 0068 — El worker commitea en su rama, un commit por funcionalidad
 
 Estado: aceptado (2026-11-27). Reemplaza la regla «el worker no commitea; commitea quien lo lanzó» (0052, 0061 y
-el brief de `cx-orquestar`). Se apoya en 0066 para el `ask` de `git commit` de los repos de la org.
+el brief de la skill de orquestación de la org). Se apoya en 0066 para el `ask` de `git commit` de los repos de la org.
 
 ## Contexto
 

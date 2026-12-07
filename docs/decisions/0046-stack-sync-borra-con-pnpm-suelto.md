@@ -4,7 +4,7 @@ Estado: aceptado (2026-11-19). Ajusta 0045.
 
 ## Contexto
 
-El 2026-11-19 se mergearon el #487 (front) y el #506 (back) de CX, y sus worktrees quedaron. El log de
+El 2026-11-19 se mergearon dos PR (front y back) de un repo de trabajo, y sus worktrees quedaron. El log de
 `stack-sync` repetía «no pude borrar» cada 2 minutos desde el merge. La causa era la misma que en 0041: un
 `pnpm-lock.yaml` y un `pnpm-workspace.yaml` sin trackear, que `pnpm` deja en repos cuyo lockfile es
 `package-lock.json`. El chequeo de limpieza los ignora (`--untracked-files=no`), pero `git worktree remove`

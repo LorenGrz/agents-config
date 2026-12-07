@@ -4,8 +4,8 @@ Estado: aceptado (2026-11-30). Complementa 0031 (Plan S sin entrevista) y 0039 (
 
 ## Contexto
 
-En CX-888 el agente tomó tres decisiones de criterio sin preguntar (sacar del alcance el 413, que el
-bloqueado solo se marque, el texto del 403), y en CX-887 un líder decidió cosas fuera de su brief (liberar
+En un ticket el agente tomó tres decisiones de criterio sin preguntar (sacar del alcance el 413, que el
+bloqueado solo se marque, el texto del 403), y en otro un líder decidió cosas fuera de su brief (liberar
 la reserva ante un fallo ambiguo, bloquear la prueba de roles sin tope con la base caída). Loren pidió que
 esas decisiones siempre se le pregunten. Antes (2026-11-25) había pedido no confirmar pasos del proceso de
 orquestar, y eso sigue.

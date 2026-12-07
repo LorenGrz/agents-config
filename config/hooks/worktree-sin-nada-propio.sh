@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # worktree-sin-nada-propio.sh <ruta> <ref-base> [<head-del-pr>]: sale 0 si el HEAD del worktree no tiene nada que no esté ya en
 # <ref-base> (ADR 0075). Lo usan worktree-cleanup.sh y stack-sync.sh para decidir si un worktree terminó aunque su
-# HEAD no sea el head del PR: un merge de la base hecho después del merge del PR (cx-923, 2026-12-04) o la rama
-# parada en el merge commit (cx-943) no dejan nada propio.
+# HEAD no sea el head del PR: un merge de la base hecho después del merge del PR (2026-12-04) o la rama
+# parada en el merge commit no dejan nada propio.
 #   a. ningún commit que no sea un merge, fuera de la base y del head del PR (con squash, los commits del PR no
 #      están en la base): un commit sin pushear, o un revert local, lo conserva;
 #   b. mergear el HEAD en la base no cambia su árbol: un merge que resolvió algo a mano también lo conserva.
