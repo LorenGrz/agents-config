@@ -69,33 +69,17 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
   `AskUserQuestion` batch, recommended option first. Process questions (how to run it, which tool, a lead's
   doubt the approved plan already answers) are answered by the parent with its recommendation, without
   asking.
-- **Plan L starts with a grilling interview:** before designing anything, interview the user one question
-  at a time (the `mattpocock-skills:grilling` skill where available) until nothing is left to assume. The
-  next steps do not re-ask what was answered.
-- **Plan L then follows Matt Pocock's skills** (ADR 0052): `to-spec` writes `.scratch/<topic>/spec.md`,
-  `to-tickets` splits it into `.scratch/<topic>/issues/NN-<slug>.md`, and execution follows `implement-spec`:
-  one `worker` per unblocked ticket, in parallel, each in its own worktree from the task branch. `.scratch/`
-  does not travel to worktrees: each worker's brief carries the absolute path of the main checkout's
-  `.scratch/<topic>/`. Each worker commits atomically and closes each functionality with a tested commit on its branch (ADR 0071); the lead reviews the diff and merges it into the task branch, then starts
-  the tickets it unblocks. Then the two-axis review below, from the parent; the PR follows the repo's or
-  org's policy. `to-spec`, `to-tickets`, `implement-spec` and
-  `wayfinder` are user-invoked only: read their `SKILL.md` from the plugin and follow it, with the
-  exceptions in this section.
-- **Plan L splits the work by repo:** the main session plans, writes the briefs, integrates, and writes no
-  code. Work that spans repos (backend, frontend) gets one lead per repo: a session opened in that repo, in
-  the one worktree of its task branch, so that repo's `AGENTS.md`, skills and restrictions apply. When the
-  repos sit in a workspace folder that holds their skills, the lead opens in that folder and may send a
-  lead to each child repo. A lead implements with the repo's skills, may start `worker` and `scout` agents there and
-  commits on the task branch; it runs only the tests of each functionality it closes (ADR 0071), never lint, typecheck, build or the whole suite, does not verify in a browser
-  and does not start a reviewer (ADR 0048): the parent reviews. It never pushes or opens the PR. In a single repo the main session is the lead.
+- **Plan L** loads the `plan-l` skill (`~/.agents/skills/meta/plan-l/SKILL.md`): grilling interview, spec and tickets in `.scratch/` (Matt
+  Pocock's `to-spec` and `to-tickets`), one worker per ticket and one lead per repo. The main session plans,
+  writes the briefs and integrates, and writes no code.
 - **Two reviewers check the work before every PR is opened**, and before the merge that closes a Plan L when
   there is no PR (`review-handoff`): separate reviewer agents (the profile names their model), started by the
   parent session in one message (one pair per PR, in parallel; back and front of one PR go to the same pair),
   get only the diffs and the ticket (Standards also the screenshot previews of a UI change), without editing. **Standards** reviews against the repo's documented
   rules, its review skill and a smell baseline, and runs the repo's CI commands once (`.github/workflows`,
   never a default package manager); **Spec** reviews against the ticket or spec. Their reports are shown
-  under `## Standards` and `## Spec`, never merged. Nobody else reruns the checks: workers and leads run
-  only the tests of each functionality they close (ADR 0071), the Standards reviewer runs the CI (ADR 0061), and working alone in Plan S the main session runs them once at the end. Whoever asked for
+  under `## Standards` and `## Spec`, never merged. Nobody else reruns the checks (ADR 0061);
+  working alone in Plan S the main session runs them once at the end. Whoever asked for
   the review fixes small findings, sends large ones to a worker and asks for one re-review per axis; what is still
   open goes to the user. Another provider's model reviews only when the user asks for it. An agent that
   cannot start a reviewer says so before the PR instead of skipping the review.
