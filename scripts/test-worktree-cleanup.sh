@@ -13,12 +13,26 @@ check() { if eval "$2"; then pass=$((pass + 1)); echo "ok   $1"; else failn=$((f
 mkdir -p "$W/bin" "$W/prs"
 cat >"$W/bin/gh" <<'GH'
 #!/usr/bin/env bash
+# like the real gh with CLICOLOR_FORCE=1 or GH_FORCE_TTY: ANSI codes that jq cannot read
+{ [ "${CLICOLOR_FORCE:-0}" = 1 ] || [ -n "${GH_FORCE_TTY:-}" ]; } && printf '\033[1;37m'
 head=""; while [ $# -gt 0 ]; do [ "$1" = "--head" ] && head="$2"; shift; done
 f="$FAKE_PRS/${head//\//_}.json"
 [ -f "$f" ] && cat "$f" || echo '[]'
 GH
 chmod +x "$W/bin/gh"
-export FAKE_PRS="$W/prs"
+export FAKE_PRS="$W/prs" CLICOLOR_FORCE=1  # the hook must turn color off (it reaches hooks from Claude Code's env)
+# fake orca: logs every call; `worktree list --json` prints $W/orca-list.json; `worktree rm` works only for a path
+# that no longer exists (a stale entry), so a real worktree falls back to git worktree remove
+cat >"$W/bin/orca" <<'ORCA'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE_ORCA_LOG"
+case "$1 $2" in
+  "worktree list") cat "$FAKE_ORCA_LIST" 2>/dev/null || echo '{}' ;;
+  "worktree rm") p="${4#path:}"; [ ! -e "$p" ] ;;
+esac
+ORCA
+chmod +x "$W/bin/orca"
+export WORKTREE_CLEANUP_ORCA="$W/bin/orca" FAKE_ORCA_LOG="$W/orca.log" FAKE_ORCA_LIST="$W/orca-list.json"
 export PATH="$W/bin:$PATH"
 
 # mkrepo <dir> -> repo with one commit on main and a github origin (never fetched; origin/main faked at init)
@@ -31,7 +45,7 @@ mergein() { git -C "$1" merge -q --no-ff "$2" -m "Merge $2"; }
 # mkwt <repo> <branch> -> worktree <repo>-<branch> with one extra commit
 mkwt() { git -C "$1" worktree add -q -b "$2" "$1-$2" && git -C "$1-$2" commit -q --allow-empty -m "work $2"; }
 # merged <branch> <oid> <number> -> the fake PR lookup answers a merged PR
-merged() { printf '[{"number":%s,"headRefOid":"%s"}]\n' "$3" "$2" >"$W/prs/${1//\//_}.json"; }
+merged() { printf '[{"number":%s,"headRefOid":"%s","baseRefName":"%s"}]\n' "$3" "$2" "${4:-main}" >"$W/prs/${1//\//_}.json"; }
 head_of() { git -C "$1" rev-parse HEAD; }
 has_branch() { git -C "$1" show-ref --verify --quiet "refs/heads/$2"; }
 # run <cwd> [args] -> hook run as the SessionStart hook with that cwd
@@ -113,6 +127,39 @@ check "local: reports only what it deleted" '[ "$(jq -r ".hookSpecificOutput.add
 git -C "$L" update-ref -d refs/remotes/origin/HEAD; push_main "$L"
 run "$L" >/dev/null
 check "local: without origin/HEAD it falls back to origin/main" '[ ! -d "$L-feat-unpushed" ]'
+
+# --- ADR 0075: a merged PR whose HEAD moved on, Orca first, reports without deleting, leftovers, stale Orca entries
+mkwt "$R" feat-after; merged feat-after "$(head_of "$R-feat-after")" 71
+mkwt "$R" feat-own; merged feat-own "$(head_of "$R-feat-own")" 72
+for b in feat-after feat-own; do git -C "$R" merge -q --squash "$b" >/dev/null 2>&1; git -C "$R" commit -q --allow-empty -m "squash $b"; done
+push_main "$R"
+for b in feat-after feat-own; do git -C "$R-$b" merge -q --no-edit main >/dev/null 2>&1; done
+git -C "$R-feat-own" commit -q --allow-empty -m "own work after the merge"
+git -C "$R" worktree add -q --detach "$R-verif-old" origin/main
+gd="$(git -C "$R-verif-old" rev-parse --absolute-git-dir)"; touch -d '2 days ago' "$gd/HEAD" "$gd/index" "$gd/logs/HEAD"
+git -C "$R" worktree add -q --detach "$R-verif-new" origin/main
+mkdir -p "$R-old/.next/cache" "$R-keep/.next"; echo c >"$R-old/.next/cache/x"; echo n >"$R-keep/notas.txt"
+printf '{"ok":true,"result":{"worktrees":[{"path":"%s","isMainWorktree":true},{"path":"%s"},{"path":"%s"},{"path":"%s"}]}}\n' \
+  "$R" "$R-gone" "$W/other-gone" "$R-verif-new" >"$FAKE_ORCA_LIST"
+: >"$FAKE_ORCA_LOG"
+out="$(bash "$HOOK" --cwd "$R")"
+check "merged PR with the base merged on top (squash): deleted" '[ ! -d "$R-feat-after" ] && ! has_branch "$R" feat-after && grep -q "borré .*feat-after.*PR #71" <<<"$out"'
+check "merged PR with an own commit after it: kept" '[ -d "$R-feat-own" ] && has_branch "$R" feat-own'
+check "Orca is asked to remove it first" 'grep -q "worktree rm --worktree path:$R-feat-after" "$FAKE_ORCA_LOG"'
+check "a detached worktree with nothing of its own, 24 h idle: reported, not deleted" '[ -d "$R-verif-old" ] && grep -q "verif-old (sin rama) no tiene nada fuera de origin/main y lleva 24 h sin uso" <<<"$out"'
+check "the same, but fresh: neither deleted nor reported" '[ -d "$R-verif-new" ] && ! grep -q verif-new <<<"$out"'
+check "a leftover folder with only caches: deleted" '[ ! -e "$R-old" ] && grep -q "borré .*repo-a-old (ya no era worktree" <<<"$out"'
+check "a leftover folder with a file of its own: kept" '[ -f "$R-keep/notas.txt" ] && ! grep -q "repo-a-keep" <<<"$out"'
+check "a stale Orca entry of this repo: removed from Orca" 'grep -q "worktree rm --worktree path:$R-gone" "$FAKE_ORCA_LOG" && grep -q "quité de Orca .*repo-a-gone" <<<"$out"'
+check "an Orca entry of another folder, or one that exists: not touched" '! grep -q "path:$W/other-gone" "$FAKE_ORCA_LOG" && ! grep -q "path:$R-verif-new" "$FAKE_ORCA_LOG"'
+out="$(bash "$HOOK" --cwd "$R" --dry-run)"
+check "--dry-run only lists leftovers and stale entries" '[ -f "$R-keep/notas.txt" ] && ! grep -qE "^worktree-cleanup: (borré|quité)" <<<"$out"'
+mkdir -p "$R-run/.next"; (cd "$R-run" && exec sleep 30) & busy=$!
+sleep 0.3
+out="$(bash "$HOOK" --cwd "$R")"
+check "a leftover folder with only caches but a live process inside: kept and reported" '[ -d "$R-run" ] && grep -q "no borré .*repo-a-run (solo caché): tiene procesos" <<<"$out"'
+kill $busy 2>/dev/null; wait $busy 2>/dev/null
+rm -rf "$R-keep" "$R-run"; git -C "$R" worktree remove "$R-verif-old"; git -C "$R" worktree remove "$R-verif-new"; echo '{}' >"$FAKE_ORCA_LIST"
 
 # --- no gh: silent, exit 0 (PATH with only the tools the hook needs)
 mkdir -p "$W/nogh"; for c in bash git jq sed grep head cat timeout dirname basename; do ln -sf "$(command -v "$c")" "$W/nogh/$c"; done

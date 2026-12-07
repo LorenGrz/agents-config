@@ -58,6 +58,8 @@ orca="${env_orca:-${STACK_SYNC_ORCA:-orca}}"
 state="${STACK_SYNC_STATE:-$HOME/.local/state/stack-sync}"
 # the agents' only commit and push (ADR 0060), named by absolute path in every brief
 sgit="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/stack-sync-git.sh"
+# el mismo predicado que el hook de limpieza: el worktree no tiene nada que no esté en la base (ADR 0075)
+sin_nada_propio="$(cd "$(dirname "${BASH_SOURCE[0]}")/../config/hooks" && pwd)/worktree-sin-nada-propio.sh"
 SGIT_NOTE="Commit y push, **solo con \`$sgit\`**: el repo pide confirmación para \`git commit\` y \`git push\`, y esa
 pregunta frena esta pestaña sin nadie que la conteste. Ese comando solo commitea con \`-m\` (o \`--no-edit\` en un
 merge) y solo pushea a la rama de este PR. Si lo rechaza, no busques otra vía: escribilo en el reporte.
@@ -149,6 +151,13 @@ merge_and_push() {
   local slug="$1" pr="$2" branch="$3" path="$4" ref="$5" why="$6" retarget="${7:-}"
   if [ "$dry" -eq 1 ]; then
     say "dry-run: #$pr ($slug, $branch): $why -> merge $ref${retarget:+, retarget a $retarget}"
+    return 0
+  fi
+  # La lista de PR abiertos puede tener segundos: si el PR se mergeó en el medio, traer la base dejaría un commit
+  # que no está en el PR y la limpieza no borraría el worktree (cx-923, 2026-12-04; ADR 0075).
+  local estado; estado="$(tgh pr view "$pr" --repo "$slug" --json state --jq .state 2>/dev/null)"
+  if [ "$estado" != OPEN ]; then
+    note "#$pr ($slug, $branch): $why, pero el PR ya no está abierto (${estado:-sin respuesta}); no traigo $ref"
     return 0
   fi
   local before; before="$(git -C "$path" rev-parse HEAD)"
@@ -379,8 +388,8 @@ EOF
 clean_merged() {
   local slug="$1" open="$2" merged pr head oid path common blockers
   merged="$(tgh pr list --repo "$slug" --author @me --state merged --limit 30 \
-    --json number,headRefName,headRefOid 2>/dev/null)" || return 0
-  while IFS=$'\t' read -r pr head oid; do
+    --json number,headRefName,headRefOid,baseRefName 2>/dev/null)" || return 0
+  while IFS=$'\t' read -r pr head oid mbase; do
     [ -n "$pr" ] || continue
     path="${wt["$slug|$head"]:-}"
     [ -n "$path" ] || continue
@@ -398,8 +407,11 @@ clean_merged() {
     if [ -n "$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
       note "#$pr ($slug, $head): mergeado, pero $path tiene cambios sin commitear; no lo borro"; continue
     fi
-    if [ "$(git -C "$path" rev-parse HEAD 2>/dev/null)" != "$oid" ]; then
-      note "#$pr ($slug, $head): mergeado, pero $path tiene commits que no están en el PR; no lo borro"; continue
+    # Con el HEAD distinto del head del PR (un merge de la base posterior, la rama en el merge commit) se borra igual
+    # si no queda nada propio fuera de la base del PR (ADR 0075).
+    if [ "$(git -C "$path" rev-parse HEAD 2>/dev/null)" != "$oid" ] &&
+       ! { git -C "$path" fetch -q origin 2>/dev/null; bash "$sin_nada_propio" "$path" "origin/${mbase:-$trunk}" "$oid"; }; then
+      note "#$pr ($slug, $head): mergeado, pero $path tiene commits que no están en $mbase; no lo borro"; continue
     fi
     [ "$dry" -eq 1 ] && { say "dry-run: #$pr ($slug, $head): mergeado -> borraría $path y la rama local y remota"; continue; }
     common="$(cd "$path" && cd "$(git rev-parse --git-common-dir)/.." && pwd)"
@@ -421,7 +433,7 @@ clean_merged() {
       git -C "$common" push -q origin --delete "$head" >/dev/null 2>&1
     unset 'wt[$slug|$head]'
     say "#$pr ($slug, $head): mergeado -> borré el worktree y la rama local y remota"
-  done < <(jq -r '.[] | [.number, .headRefName, .headRefOid] | @tsv' <<<"$merged" 2>/dev/null)
+  done < <(jq -r '.[] | [.number, .headRefName, .headRefOid, .baseRefName] | @tsv' <<<"$merged" 2>/dev/null)
 }
 
 # Ramas fijas: un PR que apunta a una de ellas no está apilado y nunca se retargetea. qa también: tiene un PR
