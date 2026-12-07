@@ -13,6 +13,8 @@ El 2026-12-07 Loren borró a mano siete worktrees de CX ya terminados. Ni `workt
 - **cx-943.** La rama quedó en el merge commit del PR, que ya está en `dev`: tampoco era el head del PR.
 - **Sin PR.** Dos worktrees de QA y dos detached de verificación, sin nada propio: nadie los mira.
 - **Restos.** El hook borra con git y deja la entrada en Orca, y una carpeta con solo `.next` queda en disco.
+- **El hook nunca borró uno con PR.** En la shell de Loren `gh` sale con colores (`GH_FORCE_TTY`) y `jq` no puede
+  leer la respuesta de `gh pr list`. stack-sync ya los apagaba; el hook no.
 
 ## Decisión
 
@@ -32,6 +34,7 @@ El 2026-12-07 Loren borró a mano siete worktrees de CX ya terminados. Ni `workt
 - **Borrado:** el hook pide primero `orca worktree rm` (sin `--delete-branch`, que falla al reintentar) y, si
   Orca no está o no lo maneja, `git worktree remove`; la rama local se borra con git. `WORKTREE_CLEANUP_ORCA`
   apunta los tests a un Orca falso.
+- El hook consulta `gh` sin colores, como stack-sync, y su test lo fuerza con `GH_FORCE_TTY`.
 - Las ramas remotas sin PR no se tocan: borrarlas sigue pidiendo OK.
 
 ## Consecuencias
