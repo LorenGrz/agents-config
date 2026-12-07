@@ -15,8 +15,9 @@ en `~/.claude/` y `~/.codex/`, combinados con tu perfil (`<repo>` es donde clona
 ~/.claude/agents           symlink a <repo>/config/agents
 ~/.claude/keybindings.json symlink a <repo>/config/keybindings.json
 ~/.claude/skills/<name>    espejo plano de <repo>/skills/<category>/<name>/ (lo arma sync.sh)
-~/.agents/skills           symlink a <repo>/skills (raíz compartida con otros agentes; se omite si el
-                           hub está clonado ahí mismo)
+~/.agents/skills/<entry>   symlink a <repo>/skills/<entry>, en un directorio real (raíz compartida con
+                           otros agentes, donde Omarchy enlaza las suyas; se omite si el hub está
+                           clonado ahí mismo)
 ~/.gemini/config/skills    symlink a ~/.claude/skills (lo crea sync.sh, para Antigravity)
 ```
 
