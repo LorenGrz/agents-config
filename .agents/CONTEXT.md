@@ -29,7 +29,7 @@ Public hub of personal agent config, skills and project scaffolding. Detail: `RE
 
 ## Known issues
 
-- `~/.agents/skills` is a symlink to `<hub>/skills` (install.sh links it; skipped when the hub itself was cloned there). The profile calls `~/.agents/skills/meta/roadmap-coach/scripts/update-stage.sh` through that path.
+- `~/.agents/skills` is a real directory with one symlink per entry of `<hub>/skills` (install.sh builds it; skipped when the hub itself was cloned there), so Omarchy's `omarchy-agent-skills-link` can add its own skills there without writing into the repo. The profile calls `~/.agents/skills/meta/roadmap-coach/scripts/update-stage.sh` through that path.
 - `workspace.sh` still writes a `CLAUDE.md` with `@AGENTS.md` in workspace folders (a CLAUDE.md above a repo disables the native AGENTS.md read; revisit).
 - Not verified: whether SessionStart/UserPromptSubmit output reaches subagents.
 - `kotlin.md` rule (layered reference) is not attached to `kotlin-spring`.
