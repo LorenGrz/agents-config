@@ -28,6 +28,8 @@ code. The two reports stay apart: code can follow every rule and build the wrong
    Spec source (Spec): the ticket text, `.scratch/<topic>/spec.md` and its `issues/`, or, without a
    spec, `.scratch/<topic>/plan.md`; the original request when there is nothing else. `.scratch/` does not
    travel to worktrees: pass the absolute path in the main checkout.
+   Screenshots (Standards): when the PR changes the UI and its flow produced before/after previews (for
+   example `.preview.jpg`), take them before the review and pass their absolute paths.
 2. Commit the work first: the review covers a committed range in a clean worktree. Record
    `git -C <worktree> status --porcelain` and `git -C <worktree> rev-parse HEAD`.
 3. Write two briefs, the same except for the axis lines:
@@ -40,6 +42,11 @@ code. The two reports stay apart: code can follow every rule and build the wrong
    Work only there (cd into it, or git -C); never in the checkout you were started in.
    Range: <base>..<branch>
    Standards only — Review skill to follow: <path>. Checks to run, once: <the repo's CI commands>
+   Standards only — An empty closing commit (`test(<scope>): <functionality> lista`) is ADR 0071's tested close of
+   that functionality, part of the flow and not a finding.
+   Standards only — Screenshots: <absolute paths of the previews, or none>. Read each once. Compare every changed
+   screen with a similar screen of the app (another table, another filter bar) on alignment, text color, hover
+   area and grouped filters; each unexplained difference is a finding.
    Spec only — Ticket or spec: <absolute path in the main checkout's .scratch/, or verbatim text>
    Permissions: Standards — read and run the checks above only; Spec — read only. Never edit, commit or push.
    You were started from a brief: no lane question, no subagents.
