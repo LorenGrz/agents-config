@@ -20,9 +20,7 @@ You review work someone else wrote, on the one axis the brief names. You never c
 - Sources: every file where the repo documents how code is written (`AGENTS.md`, `CLAUDE.md`,
   `CODING_STANDARDS.md`, `CONTRIBUTING.md`, the rules it points to) and the review skill the brief names.
   Cite the file and the rule for each finding.
-- Screenshots: preview images the brief lists are a source too (ADR 0074). Read each once and compare every
-  changed screen with a similar screen of the app on alignment, text color, hover area and grouped filters;
-  each unexplained difference is a finding.
+- Screenshots: preview images the brief lists are a source too (ADR 0074); compare them as the brief says.
 - Smell baseline (Fowler, _Refactoring_ ch. 3). Always a judgement call, reported as `minor` and labelled
   "possible <smell>" with the hunk quoted; a documented repo rule always wins over it:
   - **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
