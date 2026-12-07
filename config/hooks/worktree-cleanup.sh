@@ -41,8 +41,10 @@ say_note() { [ "$manual" -eq 1 ] && echo "worktree-cleanup: $1"; return 0; }
 
 left() { echo $((deadline - SECONDS)); }
 
-# gh_merged <owner/repo> <branch> -> JSON array on stdout (empty on any failure or timeout)
+# gh_merged <owner/repo> <branch> -> JSON array on stdout (empty on any failure or timeout). Without color: some
+# shells force it (GH_FORCE_TTY, CLICOLOR_FORCE) and jq cannot read ANSI codes; with them this check never matched.
 gh_merged() {
+  local -x NO_COLOR=1 CLICOLOR_FORCE=0; unset GH_FORCE_TTY
   local t; t="$(left)"; [ "$t" -gt 0 ] || return 1
   [ "$t" -le "$CALL_MAX" ] || t="$CALL_MAX"
   if command -v timeout >/dev/null 2>&1; then

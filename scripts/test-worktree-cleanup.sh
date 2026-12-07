@@ -13,12 +13,14 @@ check() { if eval "$2"; then pass=$((pass + 1)); echo "ok   $1"; else failn=$((f
 mkdir -p "$W/bin" "$W/prs"
 cat >"$W/bin/gh" <<'GH'
 #!/usr/bin/env bash
+# like the real gh with GH_FORCE_TTY set: ANSI codes that jq cannot read
+[ -n "${GH_FORCE_TTY:-}" ] && printf '\033[1;37m'
 head=""; while [ $# -gt 0 ]; do [ "$1" = "--head" ] && head="$2"; shift; done
 f="$FAKE_PRS/${head//\//_}.json"
 [ -f "$f" ] && cat "$f" || echo '[]'
 GH
 chmod +x "$W/bin/gh"
-export FAKE_PRS="$W/prs"
+export FAKE_PRS="$W/prs" GH_FORCE_TTY=1  # the hook must turn color off (Loren's shell forces it)
 # fake orca: logs every call; `worktree list --json` prints $W/orca-list.json; `worktree rm` works only for a path
 # that no longer exists (a stale entry), so a real worktree falls back to git worktree remove
 cat >"$W/bin/orca" <<'ORCA'
