@@ -18,6 +18,9 @@ code. The two reports stay apart: code can follow every rule and build the wrong
 - The user asks for a review of a diff, by the default reviewer or by another provider's model.
 - Started by the parent session, one pair per PR, in parallel (ADR 0048, 0052); back and front of one PR go
   to the same pair.
+- **Single reviewer** (ADR 0076): in Plan S on a repo that matches no organization, one reviewer gets both
+  briefs in one message (`Axis: Standards and Spec`), runs the checks once and still returns two separate
+  reports. Plan L and organization repos keep the pair.
 
 ## Workflow
 
@@ -55,7 +58,7 @@ code. The two reports stay apart: code can follow every rule and build the wrong
    Docs-only diff: list every rule, command, path or fact that was there before and is missing after.
    ```
 
-4. Send both in one message. Never poll.
+4. Send both in one message (the single reviewer gets both briefs in its one message). Never poll.
 
    | Reviewer | Claude Code CLI | T3 Code | Orca |
    |---|---|---|---|
