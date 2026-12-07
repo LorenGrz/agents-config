@@ -5,8 +5,9 @@
 #   your profile + config/CLAUDE.md) and ~/.codex/AGENTS.md (config/AGENTS.md +
 #   baseline + your profile, concatenated — Codex has no @-import) from this repo.
 # - Symlinks ~/.claude/{rules,hooks,agents} and ~/.claude/keybindings.json into this repo.
-# - Symlinks ~/.agents/skills -> <hub>/skills (the shared skill root for other agents);
-#   skipped when the hub itself was cloned to ~/.agents/skills.
+# - Makes ~/.agents/skills (the shared skill root for other agents) a real directory with one
+#   symlink per entry of <hub>/skills, so Omarchy can link its own skills there; skipped when
+#   the hub itself was cloned to ~/.agents/skills.
 # - Runs sync.sh to (re)build the flat ~/.claude/skills mirror.
 # - Merges config/settings.base.json into ~/.claude/settings.json (jq):
 #     * statusLine / model / effortLevel: base wins (full overwrite); modelSettings: deep
@@ -345,7 +346,25 @@ AGENTS_SKILLS="$HOME/.agents/skills"
 if [ ! -L "$AGENTS_SKILLS" ] && [ -d "$AGENTS_SKILLS" ] && [ "$(cd "$AGENTS_SKILLS" && pwd -P)" = "$(cd "$HUB" && pwd -P)" ]; then
   echo "skip:    $AGENTS_SKILLS is the hub itself (cloned there); not linking $HUB/skills"
 else
-  link "$HUB/skills" "$AGENTS_SKILLS"
+  # A real directory with one link per entry of <hub>/skills, not a link to the whole tree: Omarchy's
+  # omarchy-agent-skills-link runs `ln -sfn -t ~/.agents/skills`, which fails on a symlinked directory
+  # and, through one, would write Omarchy's links into this repo.
+  if [ -L "$AGENTS_SKILLS" ]; then
+    echo "replace: $AGENTS_SKILLS (symlink -> $(readlink "$AGENTS_SKILLS")) with a real directory"
+    [ "$DRY_RUN" -eq 1 ] || rm -f "$AGENTS_SKILLS"
+  fi
+  [ "$DRY_RUN" -eq 1 ] || mkdir -p "$AGENTS_SKILLS"
+  for entry in "$HUB"/skills/*; do
+    [ "${entry##*/}" = README.md ] && continue
+    link "$entry" "$AGENTS_SKILLS/${entry##*/}"
+  done
+  # Links into the hub whose entry no longer exists (a renamed or removed category).
+  for l in "$AGENTS_SKILLS"/*; do
+    if [ -L "$l" ] && [[ "$(readlink "$l")" == "$HUB/skills/"* ]] && [ ! -e "$l" ]; then
+      echo "remove:  $l (stale -> $(readlink "$l"))"
+      [ "$DRY_RUN" -eq 1 ] || rm -f "$l"
+    fi
+  done
 fi
 
 echo
