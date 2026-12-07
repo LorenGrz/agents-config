@@ -41,8 +41,9 @@ say_note() { [ "$manual" -eq 1 ] && echo "worktree-cleanup: $1"; return 0; }
 
 left() { echo $((deadline - SECONDS)); }
 
-# gh_merged <owner/repo> <branch> -> JSON array on stdout (empty on any failure or timeout). Without color: some
-# shells force it (GH_FORCE_TTY, CLICOLOR_FORCE) and jq cannot read ANSI codes; with them this check never matched.
+# gh_merged <owner/repo> <branch> -> JSON array on stdout (empty on any failure or timeout). Without color:
+# CLICOLOR_FORCE=1 reaches the hooks from Claude Code's environment, gh then prints ANSI codes and jq cannot read
+# them (ADR 0075).
 gh_merged() {
   local -x NO_COLOR=1 CLICOLOR_FORCE=0; unset GH_FORCE_TTY
   local t; t="$(left)"; [ "$t" -gt 0 ] || return 1
@@ -69,6 +70,18 @@ idle_24h() {
   [ -z "$recent" ]
 }
 
+# runs_inside <dir>: some process has its cwd there. A live `next dev` leaves exactly a folder with only .next
+# (ADR 0065). Without /proc (macOS) it answers yes, so nothing is deleted.
+runs_inside() {
+  [ -d /proc/self ] || return 0
+  local p c
+  for p in /proc/[0-9]*; do
+    c="$(readlink "$p/cwd" 2>/dev/null)" || continue
+    case "$c" in "$1" | "$1"/*) return 0 ;; esac
+  done
+  return 1
+}
+
 # leftovers <main-worktree>: sibling folders <repo>-* that are no longer worktrees and hold only build caches
 leftovers() {
   local main="$1" d f prune=() c
@@ -82,6 +95,7 @@ leftovers() {
     # sin find (o si falla) no se borra: una salida vacía por error parecería una carpeta sin nada
     f="$(find "$d" \( "${prune[@]}" -false \) -prune -o ! -type d -print -quit 2>/dev/null)" || continue
     [ -z "$f" ] || continue
+    if runs_inside "$d"; then lines+=("worktree-cleanup: no borré $d (solo caché): tiene procesos corriendo"); continue; fi
     if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): borraría $d (ya no es worktree, solo caché)"); continue; fi
     rm -rf "$d" && lines+=("worktree-cleanup: borré $d (ya no era worktree, solo tenía caché)")
   done

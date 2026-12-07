@@ -13,8 +13,9 @@ El 2026-12-07 Loren borró a mano siete worktrees de CX ya terminados. Ni `workt
 - **cx-943.** La rama quedó en el merge commit del PR, que ya está en `dev`: tampoco era el head del PR.
 - **Sin PR.** Dos worktrees de QA y dos detached de verificación, sin nada propio: nadie los mira.
 - **Restos.** El hook borra con git y deja la entrada en Orca, y una carpeta con solo `.next` queda en disco.
-- **El hook nunca borró uno con PR.** En la shell de Loren `gh` sale con colores (`GH_FORCE_TTY`) y `jq` no puede
-  leer la respuesta de `gh pr list`. stack-sync ya los apagaba; el hook no.
+- **Colores de gh.** `CLICOLOR_FORCE=1` está en el entorno de Claude Code (lo heredan sus hooks): `gh` sale con
+  códigos ANSI y `jq` no puede leer la respuesta de `gh pr list`, así que el paso del PR mergeado del hook nunca
+  daba (verificado el 2026-12-07 con el PR #565 de CX). stack-sync ya los apagaba; el hook no.
 
 ## Decisión
 
@@ -30,11 +31,12 @@ El 2026-12-07 Loren borró a mano siete worktrees de CX ya terminados. Ni `workt
   `HEAD`, `index` y `logs/HEAD` de su git dir), el hook lo **avisa** en el contexto de la sesión con el comando
   para borrarlo, sin borrarlo (decisión de Loren).
 - **Restos, se borran solos:** una carpeta hermana `<repo>-*` que ya no es worktree ni tiene `.git` y solo tiene
-  `.next/`, `node_modules/` o `.turbo/`; y una entrada de Orca `<repo>-*` cuya carpeta ya no existe.
+  `.next/`, `node_modules/` o `.turbo/` (o está vacía) y no tiene procesos corriendo adentro; y una entrada de
+  Orca `<repo>-*` cuya carpeta ya no existe. Vale para todo repo donde corre el hook, no solo CX.
 - **Borrado:** el hook pide primero `orca worktree rm` (sin `--delete-branch`, que falla al reintentar) y, si
   Orca no está o no lo maneja, `git worktree remove`; la rama local se borra con git. `WORKTREE_CLEANUP_ORCA`
   apunta los tests a un Orca falso.
-- El hook consulta `gh` sin colores, como stack-sync, y su test lo fuerza con `GH_FORCE_TTY`.
+- El hook consulta `gh` sin colores, como stack-sync, y su test los fuerza con `CLICOLOR_FORCE=1`.
 - Las ramas remotas sin PR no se tocan: borrarlas sigue pidiendo OK.
 
 ## Consecuencias
@@ -43,4 +45,8 @@ El 2026-12-07 Loren borró a mano siete worktrees de CX ya terminados. Ni `workt
 - Con squash más cambios posteriores de la base sobre las mismas líneas, (b) da distinto y el worktree se queda:
   el lado seguro.
 - El aviso de un worktree sin PR se repite en cada sesión hasta que se borre.
+- Con los colores apagados, el hook empieza a borrar de verdad los worktrees con PR mergeado en todos los repos. Si
+  le gana a stack-sync, borra la rama local y deja la remota.
+- Un worktree nuevo, sin commits, en una rama con el mismo nombre que un PR viejo ya mergeado, ahora se borra (y
+  stack-sync borra también su rama remota): antes lo protegía la igualdad estricta con el head del PR.
 - Verificado sin red por `scripts/test-worktree-cleanup.sh` y `scripts/test-stack-sync.sh`.

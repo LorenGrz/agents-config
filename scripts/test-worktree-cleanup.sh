@@ -13,14 +13,14 @@ check() { if eval "$2"; then pass=$((pass + 1)); echo "ok   $1"; else failn=$((f
 mkdir -p "$W/bin" "$W/prs"
 cat >"$W/bin/gh" <<'GH'
 #!/usr/bin/env bash
-# like the real gh with GH_FORCE_TTY set: ANSI codes that jq cannot read
-[ -n "${GH_FORCE_TTY:-}" ] && printf '\033[1;37m'
+# like the real gh with CLICOLOR_FORCE=1 or GH_FORCE_TTY: ANSI codes that jq cannot read
+{ [ "${CLICOLOR_FORCE:-0}" = 1 ] || [ -n "${GH_FORCE_TTY:-}" ]; } && printf '\033[1;37m'
 head=""; while [ $# -gt 0 ]; do [ "$1" = "--head" ] && head="$2"; shift; done
 f="$FAKE_PRS/${head//\//_}.json"
 [ -f "$f" ] && cat "$f" || echo '[]'
 GH
 chmod +x "$W/bin/gh"
-export FAKE_PRS="$W/prs" GH_FORCE_TTY=1  # the hook must turn color off (Loren's shell forces it)
+export FAKE_PRS="$W/prs" CLICOLOR_FORCE=1  # the hook must turn color off (it reaches hooks from Claude Code's env)
 # fake orca: logs every call; `worktree list --json` prints $W/orca-list.json; `worktree rm` works only for a path
 # that no longer exists (a stale entry), so a real worktree falls back to git worktree remove
 cat >"$W/bin/orca" <<'ORCA'
@@ -154,7 +154,12 @@ check "a stale Orca entry of this repo: removed from Orca" 'grep -q "worktree rm
 check "an Orca entry of another folder, or one that exists: not touched" '! grep -q "path:$W/other-gone" "$FAKE_ORCA_LOG" && ! grep -q "path:$R-verif-new" "$FAKE_ORCA_LOG"'
 out="$(bash "$HOOK" --cwd "$R" --dry-run)"
 check "--dry-run only lists leftovers and stale entries" '[ -f "$R-keep/notas.txt" ] && ! grep -qE "^worktree-cleanup: (borré|quité)" <<<"$out"'
-rm -rf "$R-keep"; git -C "$R" worktree remove "$R-verif-old"; git -C "$R" worktree remove "$R-verif-new"; echo '{}' >"$FAKE_ORCA_LIST"
+mkdir -p "$R-run/.next"; (cd "$R-run" && exec sleep 30) & busy=$!
+sleep 0.3
+out="$(bash "$HOOK" --cwd "$R")"
+check "a leftover folder with only caches but a live process inside: kept and reported" '[ -d "$R-run" ] && grep -q "no borré .*repo-a-run (solo caché): tiene procesos" <<<"$out"'
+kill $busy 2>/dev/null; wait $busy 2>/dev/null
+rm -rf "$R-keep" "$R-run"; git -C "$R" worktree remove "$R-verif-old"; git -C "$R" worktree remove "$R-verif-new"; echo '{}' >"$FAKE_ORCA_LIST"
 
 # --- no gh: silent, exit 0 (PATH with only the tools the hook needs)
 mkdir -p "$W/nogh"; for c in bash git jq sed grep head cat timeout dirname basename; do ln -sf "$(command -v "$c")" "$W/nogh/$c"; done
