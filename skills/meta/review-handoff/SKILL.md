@@ -42,7 +42,7 @@ code. The two reports stay apart: code can follow every rule and build the wrong
    Work only there (cd into it, or git -C); never in the checkout you were started in.
    Range: <base>..<branch>
    Standards only — Review skill to follow: <path>. Checks to run, once: <the repo's CI commands>
-   Standards only — An empty closing commit (`test(<scope>): <functionality> …`) is ADR 0071's tested close of
+   Standards only — An empty closing commit (`test(<scope>): <functionality> lista`) is ADR 0071's tested close of
    that functionality, part of the flow and not a finding.
    Standards only — Screenshots: <absolute paths of the previews, or none>. Read each once. Compare every changed
    screen with a similar screen of the app (another table, another filter bar) on alignment, text color, hover
