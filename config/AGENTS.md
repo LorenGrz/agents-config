@@ -79,7 +79,7 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
   get only the diffs and the ticket (Standards also the screenshot previews of a UI change), without editing. **Standards** reviews against the repo's documented
   rules, its review skill and a smell baseline, and runs the repo's CI commands once (`.github/workflows`,
   never a default package manager); **Spec** reviews against the ticket or spec. Their reports are shown
-  under `## Standards` and `## Spec`, never merged. Nobody else reruns the checks (ADR 0061);
+  under `## Standards` and `## Spec`, never merged. Nobody else reruns the checks (ADR 0061, 0071);
   working alone in Plan S the main session runs them once at the end. Whoever asked for
   the review fixes small findings, sends large ones to a worker and asks for one re-review per axis; what is still
   open goes to the user. Another provider's model reviews only when the user asks for it. An agent that
@@ -94,9 +94,9 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
 - Outside a plan, don't pull in the heavy process (grilling, `to-spec`, `to-tickets`, per-ticket workers)
   unless asked.
 - **Repo work goes to a background worker by default** (where the agent has subagents): every non-trivial
-  change runs in a worker on the task branch, in its own worktree or in its lead's; the worker commits
-  atomically and closes each functionality with a commit after running its tests (ADR 0071), and whoever
-  started it reviews the diff. Trivial changes (one line or a typo) are done directly, and the main session may
+  change runs in a worker on the task branch, in its own worktree or in its lead's; the worker (and a lead) commits
+  atomically, closes each functionality with a commit after running only its tests, and never pushes (ADR
+  0071); whoever started it reviews the diff. Trivial changes (one line or a typo) are done directly, and the main session may
   commit them too.
   In Plan S the main session executes and starts one only when the work needs it.
 

@@ -125,6 +125,30 @@ echo "x $T" > "$R/crlf.txt"; git -C "$R" add crlf.txt
 check "blocklist lines with CRLF and spaces still match" '[ $rc -ne 0 ]'
 git -C "$R" reset -q; rm -f "$R/crlf.txt"
 
+# re: terms: an ERE, case-sensitive, word boundaries allowed
+printf '%s\nre:\\bQXZ\\b\n' "$T" > "$W/re-blocklist"
+reguard() { (export LEAK_BLOCKLIST_FILE="$W/re-blocklist"; cd "$R" && ./scripts/leak-guard.sh "$@") 2>&1; }
+echo "a ticket of QXZ here" > "$R/re.txt"; git -C "$R" add re.txt
+out="$(reguard --staged)"; rc=$?
+check "re: term in staged content fails" '[ $rc -ne 0 ]'
+check "output never contains the re: match" '! grep -q "QXZ" <<<"$out"'
+git -C "$R" reset -q
+echo "lowercase qxz and QXZA are fine" > "$R/re.txt"; git -C "$R" add re.txt
+check "re: term is case-sensitive and respects word boundaries" 'reguard --staged >/dev/null'
+git -C "$R" commit -q -m "re ok" --no-verify
+check "re: term in --all passes on a clean tree" 'reguard --all >/dev/null'
+echo "QXZ" > "$R/re.txt"; git -C "$R" add re.txt; git -C "$R" commit -q -m "re bad" --no-verify
+check "re: term in --all fails" '! reguard --all >/dev/null'
+check "re: term in --log patches fails" '! reguard --log HEAD~1..HEAD >/dev/null'
+printf 'feat: QXZ\n' > "$W/msg-re.txt"
+check "re: term in a commit message fails" '! reguard --message "$W/msg-re.txt" >/dev/null'
+: > "$R/QXZ-notes.md"; git -C "$R" add "QXZ-notes.md"
+out="$(reguard --staged)"; rc=$?
+check "re: term in a file name fails and is redacted" '[ $rc -ne 0 ] && ! grep -q "QXZ" <<<"$out"'
+git -C "$R" reset -q; rm -f "$R/QXZ-notes.md"
+check "re: term in a ref name fails" '! reguard --refs feat/QXZ-1 >/dev/null'
+git -C "$R" rm -q re.txt; git -C "$R" commit -q -m "re cleanup" --no-verify
+
 printf 'feat: fine\n\n# Changes to be committed:\n# diff mentions %s\n' "$T" > "$W/msg-v.txt"
 guard --message "$W/msg-v.txt" >/dev/null; rc=$?
 check "git comment lines (commit -v) are not scanned as the message" '[ $rc -eq 0 ]'

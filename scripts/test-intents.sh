@@ -72,7 +72,7 @@ check "org repo: Bash git push hints the org skill" 'otool Bash "git push origin
 check "org repo: replacement the org does not ship falls back to the hub skill" 'otool mcp__claude_ai_Atlassian_Rovo__getJiraIssue "" "$W/acme-repo" | grep -q "jira-usage"'
 check "repo of another owner: still github-usage" 'out="$(oprompt "traete los cambios" "$W/other-repo")"; grep -q "github-usage" <<<"$out" && ! grep -q "acme-github" <<<"$out"'
 check "repo without a remote: still github-usage" 'oprompt "traete los cambios" "$W/plain" | grep -q "github-usage"'
-mkdir -p "$OH/organizations/acme/cx/skills/acme-jira"; printf -- '---\nname: acme-jira\n---\n' >"$OH/organizations/acme/cx/skills/acme-jira/SKILL.md"
+mkdir -p "$OH/organizations/acme/app/skills/acme-jira"; printf -- '---\nname: acme-jira\n---\n' >"$OH/organizations/acme/app/skills/acme-jira/SKILL.md"
 check "org skill shipped in a product folder (<org>/<product>/skills) is found" 'otool mcp__claude_ai_Atlassian_Rovo__getJiraIssue "" "$W/acme-repo" | grep -q "acme-jira"'
 mkrepo "$W/acme-ws"; mkrepo "$W/acme-ws/shop"; git -C "$W/acme-ws/shop" remote add origin https://github.com/acme-inc/shop.git
 check "workspace repo without origin: org taken from its child repo" 'oprompt "traete los cambios" "$W/acme-ws" | grep -q "acme-github"'
