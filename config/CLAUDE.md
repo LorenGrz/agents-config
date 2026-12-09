@@ -23,10 +23,7 @@ AGENTS.md index say which. Where skills overlap, one default per task:
 
 - The lane question is one `AskUserQuestion`, ordered by recommendation (ADR 0069): the recommended
   option first, then the rest from most to least fitting. Plan S/L call `EnterPlanMode`. Plan S loads `ponytail:ponytail` at the start and
-  starts subagents only when the work needs them. Plan L loads `mattpocock-skills:grilling` right after, then
-  reads and follows the plugin's `to-spec`, `to-tickets` and `implement-spec` (`AGENTS.md` "Workflow
-  lanes"; path: `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/<name>/SKILL.md`),
-  with leads or `worker`/`reasoner` in the worktree of the task branch. A plan the user starts directly
+  starts subagents only when the work needs them. Plan L loads the `plan-l` skill; its leads, `worker` and `reasoner` work in the worktree of the task branch. A plan the user starts directly
   ends with "Plan S/L because …".
 - `lane-guard.sh` checks that both lane questions offer every option and put the recommended one first (ADR 0069). Picking Orquestar makes the
   `orquestar.sh` hook inject the procedure: leads are separate sessions (Orca `worker-start`, T3 Code
@@ -44,8 +41,7 @@ Pick the agent by role; each role's model is in your profile ("Model routing").
 - **Decide** (`reasoner`, or plan mode): architecture, unknown-cause bugs, plan review, hard-to-reverse
   calls. Never bulk writing. A decision costly to get wrong never goes to `worker` or `scout`.
 - **Implement** (`worker`): test first, then code and docs, given the exact files and the decided change (when to use
-  it: `AGENTS.md`); it never calls the advisor (ADR 0061). It commits atomically, closes each functionality by running only
-  its tests and committing the result, and never pushes (ADR 0071); whoever started it (the main session or a lead) reviews its diff.
+  it: `AGENTS.md`); it never calls the advisor (ADR 0061). It commits as `AGENTS.md` says (ADR 0071); whoever started it (the main session or a lead) reviews its diff.
 - **Review** (`reviewer`): load `review-handoff` for the two briefs (Standards and Spec), the transport and
   the findings loop. It runs in any lane.
 - Transport. Lead: T3 Code `t3_thread_launch` in that repo's or workspace's project, Orca a worker there,
