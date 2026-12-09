@@ -72,9 +72,10 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
 - **Plan L** loads the `plan-l` skill (`~/.agents/skills/meta/plan-l/SKILL.md`): grilling interview, spec and tickets in `.scratch/` (Matt
   Pocock's `to-spec` and `to-tickets`), one worker per ticket and one lead per repo. The main session plans,
   writes the briefs and integrates, and writes no code.
-- **Two reviewers check the work before every PR is opened**, and before the merge that closes a Plan L when
+- **Two reviewers (one in a personal Plan S) check the work before every PR is opened**, and before the merge that closes a Plan L when
   there is no PR (`review-handoff`): separate reviewer agents (the profile names their model), started by the
-  parent session in one message (one pair per PR, in parallel; back and front of one PR go to the same pair),
+  parent session in one message (one pair per PR, in parallel; back and front of one PR go to the same pair;
+  in Plan S on a repo that matches no organization, one reviewer takes both axes, ADR 0076),
   get only the diffs and the ticket (Standards also the screenshot previews of a UI change), without editing. **Standards** reviews against the repo's documented
   rules, its review skill and a smell baseline, and runs the repo's CI commands once (`.github/workflows`,
   never a default package manager); **Spec** reviews against the ticket or spec. Their reports are shown

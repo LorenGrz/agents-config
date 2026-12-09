@@ -3,6 +3,7 @@
 Estado: aceptado (2026-11-20). Ajusta 0039, 0040 y 0047, y los checks del perfil del 2026-11-19.
 Ajustado por [0052](0052-flujo-de-matt-sin-superpowers.md): el padre lanza dos reviewer por PR (Standards y Spec) en vez de uno.
 Ajustado por [0074](0074-capturas-al-standards.md): con un cambio visible, el Standards también recibe las vistas previas de capturas.
+Ajustado por [0076](0076-un-reviewer-en-plan-s-personal.md): en Plan S de un repo sin organización, un solo reviewer toma los dos ejes.
 
 ## Contexto
 
