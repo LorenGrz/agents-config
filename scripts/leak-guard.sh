@@ -40,7 +40,9 @@ have_terms=0; { [ -s "$tf" ] || [ -s "$rf" ]; } && have_terms=1
 # (grep exits 2 on a syntax error, and only warns, exit 1, on a stray escape like \d that it then matches literally)
 if [ -s "$rf" ]; then
   err="$(grep -E -f "$rf" </dev/null 2>&1 >/dev/null)"; rc=$?
-  { [ "$rc" -eq 2 ] || [ -n "$err" ]; } && { echo "leak-guard: an re: term in the blocklist is not a valid extended regex" >&2; exit 2; }
+  # a letter or digit escape other than \b \B \w \W \s \S (\d, \1...) is matched literally by some greps, silently
+  bad="$(sed -e 's/\\\\//g' -e 's/\\[bBwWsS<>]//g' "$rf" | grep -c '\\[A-Za-z0-9]' || true)"
+  { [ "$rc" -eq 2 ] || [ -n "$err" ] || [ "$bad" -gt 0 ]; } && { echo "leak-guard: an re: term in the blocklist is not a valid extended regex" >&2; exit 2; }
 fi
 
 # Fixed terms match as case-insensitive text, re: terms as case-sensitive ERE.
