@@ -78,7 +78,7 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
   does not travel to worktrees: each worker's brief carries the absolute path of the main checkout's
   `.scratch/<topic>/`. Each worker commits atomically and closes each functionality with a tested commit on its branch (ADR 0071); the lead reviews the diff and merges it into the task branch, then starts
   the tickets it unblocks. Then the two-axis review below, from the parent; the PR follows the repo's or
-  org's policy (in CX, the draft opens at the start). `to-spec`, `to-tickets`, `implement-spec` and
+  org's policy. `to-spec`, `to-tickets`, `implement-spec` and
   `wayfinder` are user-invoked only: read their `SKILL.md` from the plugin and follow it, with the
   exceptions in this section.
 - **Plan L splits the work by repo:** the main session plans, writes the briefs, integrates, and writes no

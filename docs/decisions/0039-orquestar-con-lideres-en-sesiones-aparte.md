@@ -4,7 +4,7 @@ Estado: aceptado (2026-11-19). Ajusta 0036 en cómo se lanza el líder y 0022 en
 
 ## Contexto
 
-El 2026-11-19, con tres tickets de CX en cuatro ramas (dos repos), la sesión principal armó un Plan S y los
+El 2026-11-19, con tres tickets de un producto de trabajo en cuatro ramas (dos repos), la sesión principal armó un Plan S y los
 resolvió en serie. Después lanzó subagentes dentro de su propia sesión. Loren pidió que pase otra cosa
 siempre que haya varios tickets, o un ticket con back y front: que se proponga orquestar, y que cada rama
 la tome un líder Opus en su propia sesión, con el contexto justo, en paralelo, y que pueda lanzar workers.

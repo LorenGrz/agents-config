@@ -61,11 +61,11 @@ cambia en los repos.
 ## Consecuencias
 
 - Qué cubre: el `git commit` suelto de un worker en su worktree corre sin diálogo.
-- Las 17 formas reales del 25/11 (los comandos Bash con `git commit` de los workers de CX, dos de ellas después de
+- Las 17 formas reales del 25/11 (los comandos Bash con `git commit` de los workers de un repo de trabajo, dos de ellas después de
   un `python3 <<'EOF'`) eran compuestas: `git add … && git commit … && git log`, `cd …;`, `diff <(…)`, dos commits
   seguidos. Tres traían además un mensaje de varias líneas. En un worker, el test fija las 17 en el `deny` con el
   motivo; fuera de uno, en el diálogo.
-- El caso de CX-829 (`diff <(…) && … && git add … && git commit … && git log`) queda cubierto por el `deny`: el
+- Un caso real (`diff <(…) && … && git add … && git commit … && git log`) queda cubierto por el `deny`: el
   worker recibe el motivo y manda el `git add` y el `git commit` por separado. No depende de la skill de
   orquestación de la org, que el 25/11 escribió los briefs de los líderes sin el cierre de `orquestar.sh`.
 - Costo: un reintento del worker por cada comando compuesto, solo en repos con el `ask`. Si en un worker un script o un heredoc trae una línea

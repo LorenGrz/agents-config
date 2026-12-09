@@ -4,7 +4,7 @@ Estado: aceptado (2026-11-20). Ajusta 0045. Ajustado por 0058.
 
 ## Contexto
 
-El 2026-11-20 llegó una review con cambios pedidos en el #493 de CX (un badge armado a mano, un test que pasó de
+El 2026-11-20 llegó una review con cambios pedidos en un PR de un repo de trabajo (un badge armado a mano, un test que pasó de
 CRLF a LF y una línea vieja en la descripción). Loren pidió que, con Orca abierto, una review en sus PR abra sola
 una sesión que la corrija, como ya pasa con los conflictos. Una review nueva cambia el `updated_at` del PR, así
 que el precheck con ETag de 0045 ya la detecta sin consultas de más.

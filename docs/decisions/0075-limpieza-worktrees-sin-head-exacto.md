@@ -4,18 +4,18 @@ Estado: aceptado (2026-12-07). Ajusta 0030, 0053 y 0065.
 
 ## Contexto
 
-El 2026-12-07 Loren borró a mano siete worktrees de CX ya terminados. Ni `worktree-cleanup.sh` ni el
+El 2026-12-07 Loren borró a mano siete worktrees de un repo de trabajo ya terminados. Ni `worktree-cleanup.sh` ni el
 `clean_merged` de stack-sync los habían tomado:
 
-- **cx-923.** stack-sync trajo `dev` a la rama 7 s después del merge del PR, con la lista de PR abiertos de antes
+- **Base traída tras el merge.** stack-sync trajo `dev` a la rama 7 s después del merge del PR, con la lista de PR abiertos de antes
   del merge, y lo pusheó. Desde ahí el HEAD no era el head del PR y el log repitió «tiene commits que no están en
   el PR» cada 2 minutos durante tres días.
-- **cx-943.** La rama quedó en el merge commit del PR, que ya está en `dev`: tampoco era el head del PR.
+- **Rama en el merge commit.** La rama quedó en el merge commit del PR, que ya está en `dev`: tampoco era el head del PR.
 - **Sin PR.** Dos worktrees de QA y dos detached de verificación, sin nada propio: nadie los mira.
 - **Restos.** El hook borra con git y deja la entrada en Orca, y una carpeta con solo `.next` queda en disco.
 - **Colores de gh.** `CLICOLOR_FORCE=1` está en el entorno de Claude Code (lo heredan sus hooks): `gh` sale con
   códigos ANSI y `jq` no puede leer la respuesta de `gh pr list`, así que el paso del PR mergeado del hook nunca
-  daba (verificado el 2026-12-07 con el PR #565 de CX). stack-sync ya los apagaba; el hook no.
+  daba (verificado el 2026-12-07 con un PR mergeado). stack-sync ya los apagaba; el hook no.
 
 ## Decisión
 
@@ -32,7 +32,7 @@ El 2026-12-07 Loren borró a mano siete worktrees de CX ya terminados. Ni `workt
   para borrarlo, sin borrarlo (decisión de Loren).
 - **Restos, se borran solos:** una carpeta hermana `<repo>-*` que ya no es worktree ni tiene `.git` y solo tiene
   `.next/`, `node_modules/` o `.turbo/` (o está vacía) y no tiene procesos corriendo adentro; y una entrada de
-  Orca `<repo>-*` cuya carpeta ya no existe. Vale para todo repo donde corre el hook, no solo CX.
+  Orca `<repo>-*` cuya carpeta ya no existe. Vale para todo repo donde corre el hook, no solo en uno.
 - **Borrado:** el hook pide primero `orca worktree rm` (sin `--delete-branch`, que falla al reintentar) y, si
   Orca no está o no lo maneja, `git worktree remove`; la rama local se borra con git. `WORKTREE_CLEANUP_ORCA`
   apunta los tests a un Orca falso.

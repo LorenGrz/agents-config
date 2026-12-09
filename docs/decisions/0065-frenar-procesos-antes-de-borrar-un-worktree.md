@@ -4,7 +4,7 @@ Estado: aceptado (2026-11-26). Ajusta 0030 y 0056.
 
 ## Contexto
 
-El 2026-11-25 un worktree de CX quedó a medias: git ya no lo tenía registrado, pero la carpeta seguía en disco
+El 2026-11-25 un worktree de un repo de trabajo quedó a medias: git ya no lo tenía registrado, pero la carpeta seguía en disco
 con `.next`. Un `next dev` que seguía corriendo adentro volvió a escribir archivos mientras se borraba. Se
 puede borrar un worktree por tres caminos: el botón o la CLI de Orca, el hook `worktree-cleanup.sh` (0030) y
 un `git worktree remove` a mano. Ninguno miraba si había procesos vivos adentro.

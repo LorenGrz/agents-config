@@ -8,7 +8,7 @@ Desde el 2026-11-17, Orca registró 67 workers lanzados con `orchestration worke
 solo y ninguna tarea usó dependencias. El procedimiento de `orquestar.sh` lanzaba cada líder con
 `--keep-open`, que apaga el cierre automático de Orca: el 2026-11-26 quedaban tres sesiones de líderes sin
 uso desde hacía 16 a 17 horas en los worktrees de dos PR. El orden back → front lo llevaba la sesión
-principal a mano. Además, `orquestar.sh` decía que el front espera el commit del contrato y `cx-orquestar`
+principal a mano. Además, `orquestar.sh` decía que el front espera el commit del contrato y la skill de orquestación del repo
 que arranca a la par con el contrato del brief.
 
 Según la guía de Orca (`orca skills get orchestration`), un worker que reporta se cierra solo, y
@@ -23,7 +23,7 @@ para mandarle los arreglos de la revisión.
 - El front arranca a la par del back, contra el contrato escrito en su brief (Loren, 2026-11-26).
 - Cuando el contrato no se puede escribir de antemano, el orden lo lleva Orca: un Run, una tarea por líder
   y la dependiente con `--deps`; al despertar, la sesión principal lanza las tareas que pasaron a listas.
-- Los worktrees los siguen creando los scripts de cada repo (en CX, `cx-worktree`): copian el `.env`,
+- Los worktrees los siguen creando los scripts de cada repo: copian el `.env`,
   instalan con el comando del CI y generan Prisma, cosa que `worker-start --worktree new-*` no hace.
 
 ## Consecuencias

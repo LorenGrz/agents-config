@@ -6,7 +6,7 @@ Estado: aceptado (2026-11-19). Ajusta 0032 en cómo se lanza el agente. Ajustado
 
 Hasta ahora `stack-sync`, ante un conflicto, abría un agente suelto con `orca agent launch`. Loren pidió usar las
 automatizaciones de Orca: un prompt programado que un agente corre en un workspace registrado, con un precheck
-(un comando de shell: si sale con 0 la corrida sigue, si no se saltea y queda en el historial). La carpeta de CX ya
+(un comando de shell: si sale con 0 la corrida sigue, si no se saltea y queda en el historial). La carpeta del producto de trabajo ya
 es un workspace de Orca y contiene todos los worktrees de los PR, y Orca lanza Claude sin pedir permisos.
 
 ## Decisión
@@ -14,8 +14,8 @@ es un workspace de Orca y contiene todos los worktrees de los PR, y Orca lanza C
 - `stack-sync.sh` ya no lanza agentes: un conflicto deja su brief en `~/.local/state/stack-sync/queue/<repo>-<pr>.md`,
   una vez por (PR, commit base). `stack-sync.sh --pending` sale con 0 si la cola tiene algo y con 1 si no, sin
   tocar nada ni usar la red.
-- La automatización de Orca «stack-sync: conflictos de PR» corre cada 5 minutos en el workspace de la carpeta de
-  CX, con `--pending` como precheck. Su Claude procesa la cola de a un brief: resuelve en ese worktree, corre los
+- La automatización de Orca «stack-sync: conflictos de PR» corre cada 5 minutos en el workspace de la carpeta del
+  producto de trabajo, con `--pending` como precheck. Su Claude procesa la cola de a un brief: resuelve en ese worktree, corre los
   checks, commitea el merge, deja la marca de 0042 y borra el brief (o lo mueve a `failed/` con el motivo).
 - El agente no pushea, por la guarda de la org; el timer de 0032 pushea la resolución en su corrida siguiente.
 - Los merges sin conflicto y los push siguen en el timer de systemd, que anda aunque Orca esté cerrado.

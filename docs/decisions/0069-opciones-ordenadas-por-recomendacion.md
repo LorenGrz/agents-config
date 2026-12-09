@@ -21,5 +21,5 @@ prioridad (por ejemplo, Plan S · Continuar · Plan L).
 ## Consecuencias
 
 - La primera opción es siempre la que el agente aconseja; el orden de las demás lo decide el agente.
-- Las copias de la regla en el repo de una org (el `AGENTS.md` del workspace de CX) pueden seguir
+- Las copias de la regla en el repo de una org (el `AGENTS.md` de un workspace) pueden seguir
   nombrando el orden viejo; mandan la regla del hub y el hook.

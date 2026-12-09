@@ -125,6 +125,61 @@ echo "x $T" > "$R/crlf.txt"; git -C "$R" add crlf.txt
 check "blocklist lines with CRLF and spaces still match" '[ $rc -ne 0 ]'
 git -C "$R" reset -q; rm -f "$R/crlf.txt"
 
+# re: terms: an ERE, case-sensitive, word boundaries allowed
+printf '%s\nre:\\bQXZ\\b\n' "$T" > "$W/re-blocklist"
+reguard() { (export LEAK_BLOCKLIST_FILE="$W/re-blocklist"; cd "$R" && ./scripts/leak-guard.sh "$@") 2>&1; }
+echo "a ticket of QXZ here" > "$R/re.txt"; git -C "$R" add re.txt
+out="$(reguard --staged)"; rc=$?
+check "re: term in staged content fails" '[ $rc -ne 0 ]'
+check "output never contains the re: match" '! grep -q "QXZ" <<<"$out"'
+git -C "$R" reset -q
+echo "lowercase qxz and QXZA are fine" > "$R/re.txt"; git -C "$R" add re.txt
+check "re: term is case-sensitive and respects word boundaries" 'reguard --staged >/dev/null'
+git -C "$R" commit -q -m "re ok" --no-verify
+check "re: term in --all passes on a clean tree" 'reguard --all >/dev/null'
+echo "QXZ" > "$R/re.txt"; git -C "$R" add re.txt; git -C "$R" commit -q -m "re bad" --no-verify
+check "re: term in --all fails" '! reguard --all >/dev/null'
+check "re: term in --log patches fails" '! reguard --log HEAD~1..HEAD >/dev/null'
+printf 'feat: QXZ\n' > "$W/msg-re.txt"
+check "re: term in a commit message fails" '! reguard --message "$W/msg-re.txt" >/dev/null'
+: > "$R/QXZ-notes.md"; git -C "$R" add "QXZ-notes.md"
+out="$(reguard --staged)"; rc=$?
+check "re: term in a file name fails and is redacted" '[ $rc -ne 0 ] && ! grep -q "QXZ" <<<"$out"'
+git -C "$R" reset -q; rm -f "$R/QXZ-notes.md"
+check "re: term in a ref name fails" '! reguard --refs feat/QXZ-1 >/dev/null'
+git -C "$R" rm -q re.txt; git -C "$R" commit -q -m "re cleanup" --no-verify
+printf 'ab\0cd\0QXZ\0' > "$R/re.bin"; git -C "$R" add re.bin
+out="$(reguard --staged)"; rc=$?
+check "re: term inside a staged binary blob fails" '[ $rc -ne 0 ]'
+check "a staged binary blob prints no null-byte warning" '! grep -q "null byte" <<<"$out"'
+git -C "$R" reset -q; rm -f "$R/re.bin"
+printf 're:\\bQXZ\\b\n' > "$W/re-only"
+echo "QXZ" > "$R/re.txt"; git -C "$R" add re.txt
+(export LEAK_BLOCKLIST_FILE="$W/re-only"; cd "$R" && ./scripts/leak-guard.sh --staged >/dev/null 2>&1); rc=$?
+check "a blocklist with only re: terms still checks" '[ $rc -ne 0 ]'
+printf 're:\\bQXZ\\b\nre:foo[\n' > "$W/re-bad"
+out="$(export LEAK_BLOCKLIST_FILE="$W/re-bad"; cd "$R" && ./scripts/leak-guard.sh --all 2>&1)"; rc=$?
+check "an invalid re: term fails instead of passing" '[ $rc -ne 0 ]'
+check "the invalid re: term is not printed" '! grep -q "foo\[" <<<"$out"'
+git -C "$R" reset -q; rm -f "$R/re.txt"
+mkdir -p "$R/many"; for i in $(seq 1 60); do echo "QXZ in $i" > "$R/many/a$i.txt"; echo clean > "$R/many/QXZ-$i.txt"; done
+git -C "$R" add many
+out="$(reguard --staged)"; rc=$?
+check "many staged files: every content hit counts" 'grep -q "blocklist term in staged content: 60 hit(s)" <<<"$out"'
+check "many staged files: no term is printed" '[ $rc -ne 0 ] && ! grep -q "QXZ" <<<"$out"'
+git -C "$R" commit -q -m many --no-verify
+out="$(reguard --all)"; rc=$?
+check "many tracked files: --all prints no term" '[ $rc -ne 0 ] && ! grep -q "QXZ" <<<"$out"'
+git -C "$R" rm -rq many; git -C "$R" commit -q -m "many cleanup" --no-verify
+printf 're:\\d+QXZ\n' > "$W/re-warn"
+echo "1QXZ" > "$R/re.txt"; git -C "$R" add re.txt
+(export LEAK_BLOCKLIST_FILE="$W/re-warn"; cd "$R" && ./scripts/leak-guard.sh --staged >/dev/null 2>&1); rc=$?
+check "an re: term grep only warns about fails instead of passing" '[ $rc -eq 2 ]'
+git -C "$R" reset -q; rm -f "$R/re.txt"
+printf 'feat: %s QXZ\n' "$T" > "$W/msg-both.txt"
+out="$(reguard --message "$W/msg-both.txt")"
+check "a line matching a fixed and a re: term counts once" 'grep -q "1 hit(s)" <<<"$out"'
+
 printf 'feat: fine\n\n# Changes to be committed:\n# diff mentions %s\n' "$T" > "$W/msg-v.txt"
 guard --message "$W/msg-v.txt" >/dev/null; rc=$?
 check "git comment lines (commit -v) are not scanned as the message" '[ $rc -eq 0 ]'
