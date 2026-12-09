@@ -13,6 +13,8 @@
 # Also (ADR 0075): Orca removes it first, so its list stays clean; a worktree with no merged PR, or detached, that
 # has nothing outside the base and saw no use in 24 h is only reported; a sibling folder <repo>-* that is no longer
 # a worktree and holds only build caches is deleted; an Orca entry <repo>-* whose folder is gone is removed.
+# Also (ADR 0079): a local branch with no worktree, no commits outside the base, no origin/<branch> and a reflog
+# untouched for 24 h is deleted (left behind when a worktree with no commits is removed by hand).
 #
 # Usage (hook): reads the SessionStart JSON on stdin (`cwd`), prints additionalContext when it deleted something.
 #   worktree-cleanup.sh --cwd <dir> [--dry-run]   manual run: plain-text summary; --dry-run only lists.
@@ -201,6 +203,26 @@ clean_repo() {
     [ -n "$branch" ] && git -C "$main" branch -D "$branch" >/dev/null 2>&1
     lines+=("worktree-cleanup: borré $path (rama $branch, $reason)")
   done
+
+  # Ramas huérfanas (ADR 0079): sin worktree, sin commits fuera de la base, sin origin/<rama> y con el reflog quieto
+  # 24 h. Su punta y todo su reflog ya están en la base (un reset deja trabajo solo en el reflog), así que borrarlas
+  # no pierde nada; quedan cuando un worktree se borra a mano.
+  [ -n "$base" ] || return 0
+  local gcd used b
+  gcd="$(git -C "$main" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
+  used="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's#^branch refs/heads/##p')"
+  while IFS= read -r b; do
+    [ "$(left)" -gt 0 ] || return 0
+    case "$b" in ''|main|master|dev|develop) continue ;; esac
+    grep -qxF "$b" <<<"$used" && continue
+    git -C "$main" show-ref --verify --quiet "refs/remotes/origin/$b" && continue
+    [ -f "$gcd/logs/refs/heads/$b" ] && [ -z "$(find "$gcd/logs/refs/heads/$b" -maxdepth 0 -mmin -1440 2>/dev/null)" ] || continue
+    local logged; logged="$(git -C "$main" reflog show --format=%H "refs/heads/$b" 2>/dev/null)" || continue
+    # shellcheck disable=SC2086  # one oid per word
+    [ "$(git -C "$main" rev-list --count "refs/heads/$b" $logged --not "$base" 2>/dev/null)" = 0 ] || continue
+    if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): borraría la rama $b (sin commits propios ni worktree)"); continue; fi
+    git -C "$main" branch -D "$b" >/dev/null 2>&1 && lines+=("worktree-cleanup: borré la rama $b (sin commits propios ni worktree)")
+  done < <(git -C "$main" for-each-ref --format='%(refname:lstrip=2)' refs/heads/)
   return 0
 }
 

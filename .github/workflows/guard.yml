@@ -46,6 +46,7 @@ jobs:
           bash scripts/test-install-blocks.sh
           bash scripts/test-install-settings.sh
           bash scripts/test-worktree-frenar.sh
+          bash scripts/test-worktree-cleanup.sh
           bash scripts/test-worker-commit.sh
           bash scripts/test-orquestar.sh
           bash skills/devops/project-init/scripts/test-manifest.sh

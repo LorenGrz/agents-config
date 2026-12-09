@@ -1,6 +1,7 @@
 # 0075 — La limpieza de worktrees no exige el head exacto del PR
 
 Estado: aceptado (2026-12-07). Ajusta 0030, 0053 y 0065.
+Ajustado por [0079](0079-limpieza-ramas-huerfanas.md): también borra las ramas huérfanas sin commits propios.
 
 ## Contexto
 
