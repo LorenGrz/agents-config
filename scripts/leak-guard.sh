@@ -31,21 +31,22 @@ MODE="${1:---all}"; [ $# -gt 0 ] && shift
 BL_FILE="${LEAK_BLOCKLIST_FILE:-$HOME/.config/agents-config/blocklist}"
 SECRETS='AKIA[0-9A-Z]{16}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-[A-Za-z0-9]{32,}'
 fail=0
-tf="$(mktemp)"; rf="$(mktemp)"; trap 'rm -f "$tf" "$rf" "$tf.all"' EXIT
+tf="$(mktemp)"; rf="$(mktemp)"; sf="$(mktemp)"; trap 'rm -f "$tf" "$rf" "$sf" "$tf.all"' EXIT
 
 { printf '%s\n' "${LEAK_BLOCKLIST:-}"; [ -f "$BL_FILE" ] && cat "$BL_FILE"; } | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^\(#\|$\)/d' > "$tf.all"
 grep -v '^re:' "$tf.all" > "$tf"; { grep '^re:' "$tf.all" || true; } | sed 's/^re://' > "$rf"
 have_terms=0; { [ -s "$tf" ] || [ -s "$rf" ]; } && have_terms=1
+# a broken re: term would silently disable every re: term: refuse to run (without printing it)
+if [ -s "$rf" ]; then grep -E -f "$rf" </dev/null >/dev/null 2>&1; [ $? -eq 2 ] && { echo "leak-guard: an re: term in the blocklist is not a valid extended regex" >&2; exit 2; }; fi
 
 # tg <grep options> [-- files...]: lines matching a term (fixed ones case-insensitive, re: ones as ERE), from
-# the files or from stdin
+# the files or from stdin (copied to a file first, so binary content keeps its NUL bytes)
 tg() {
-  local opts=() files=() seen=0 a in=""
+  local opts=() files=() seen=0 a
   for a in "$@"; do if [ "$seen" -eq 1 ]; then files+=("$a"); elif [ "$a" = -- ]; then seen=1; else opts+=("$a"); fi; done
-  [ "$seen" -eq 1 ] || in="$(cat)"
-  _tg() { if [ "$seen" -eq 1 ]; then grep "$@" -- "${files[@]}" 2>/dev/null; else grep "$@" <<<"$in"; fi; }
-  [ -s "$tf" ] && _tg "${opts[@]}" -iF -f "$tf"
-  [ -s "$rf" ] && _tg "${opts[@]}" -E -f "$rf"
+  [ "$seen" -eq 1 ] || { cat > "$sf"; files=("$sf"); }
+  [ -s "$tf" ] && grep "${opts[@]}" -iF -f "$tf" -- "${files[@]}" 2>/dev/null
+  [ -s "$rf" ] && grep "${opts[@]}" -E -f "$rf" -- "${files[@]}" 2>/dev/null
   return 0
 }
 has_term() { [ "$have_terms" -eq 1 ] && [ -n "$(tg -a <<<"$1")" ]; }
@@ -92,7 +93,7 @@ case "$MODE" in
   --message)
     f="${1:-}"; [ -f "$f" ] || { echo "leak-guard: --message needs a file" >&2; exit 2; }
     msg="$(grep -av '^#' "$f" || true)"   # git comments (and the -v diff) are not part of the message
-    [ "$have_terms" -eq 1 ] && { tg -a <<<"$msg" | sed 's|.*|commit message|' | hit_list "blocklist term in the commit message"; }
+    [ "$have_terms" -eq 1 ] && { tg -a <<<"$msg" | sort -u | sed 's|.*|commit message|' | hit_list "blocklist term in the commit message"; }
     grep -aE "$SECRETS" <<<"$msg" | sed 's|.*|commit message|' | hit_list "possible secret in the commit message"
     ;;
   --log)
@@ -106,7 +107,7 @@ case "$MODE" in
     if ! patches="$(git log -p --format= "$@" 2>/dev/null)"; then echo "leak-guard: git log -p failed" >&2; exit 2; fi
     patches="$(grep -a '^+' <<<"$patches" | grep -av '^+++ ' || true)"
     [ "$have_terms" -eq 1 ] && { tg -an <<<"$out" | cut -d: -f1 | sort -un | sed 's|^|log line |' | hit_list "blocklist term in commit messages or ref names"; }
-    [ "$have_terms" -eq 1 ] && { tg -a <<<"$patches" | sed 's|.*|patch|' | hit_list "blocklist term in the patches of the range"; }
+    [ "$have_terms" -eq 1 ] && { tg -a <<<"$patches" | sort -u | sed 's|.*|patch|' | hit_list "blocklist term in the patches of the range"; }
     grep -anE "$SECRETS" <<<"$out" | cut -d: -f1 | sed 's|^|log line |' | hit_list "possible secret in commit messages"
     grep -aE "$SECRETS" <<<"$patches" | sed 's|.*|patch|' | hit_list "possible secret in the patches of the range"
     ;;
