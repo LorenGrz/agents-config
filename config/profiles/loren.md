@@ -30,8 +30,11 @@ JavaScript -> Node.js -> TypeScript -> React -> NestJS -> Supabase + WebSockets 
 
 ## Setup freeze
 
-- Until 2027-01-31 (ADR 0077): in agents-config, a new ADR, skill or hook only after the same failure happened
-  twice in real work. A first failure goes to a note in `.scratch/` and work continues. Fixes to what exists still go in.
+- Until 2027-01-31 (ADR 0077), only in agents-config: an agent proposes a new ADR, skill or hook only after the
+  same failure happened twice in real work. Log each first failure in
+  `~/projects/agents-config/.scratch/setup-freeze/fallas.md` (the main checkout, never a worktree) and check it
+  for a match before proposing. Still allowed: what Loren asks for explicitly, an ADR the baseline requires,
+  and fixes to what exists. After 2027-01-31, remind Loren once to review this section.
 
 ## Pull requests
 
