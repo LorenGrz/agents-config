@@ -162,6 +162,20 @@ out="$(export LEAK_BLOCKLIST_FILE="$W/re-bad"; cd "$R" && ./scripts/leak-guard.s
 check "an invalid re: term fails instead of passing" '[ $rc -ne 0 ]'
 check "the invalid re: term is not printed" '! grep -q "foo\[" <<<"$out"'
 git -C "$R" reset -q; rm -f "$R/re.txt"
+mkdir -p "$R/many"; for i in $(seq 1 60); do echo "QXZ in $i" > "$R/many/a$i.txt"; echo clean > "$R/many/QXZ-$i.txt"; done
+git -C "$R" add many
+out="$(reguard --staged)"; rc=$?
+check "many staged files: every content hit counts" 'grep -q "blocklist term in staged content: 60 hit(s)" <<<"$out"'
+check "many staged files: no term is printed" '[ $rc -ne 0 ] && ! grep -q "QXZ" <<<"$out"'
+git -C "$R" commit -q -m many --no-verify
+out="$(reguard --all)"; rc=$?
+check "many tracked files: --all prints no term" '[ $rc -ne 0 ] && ! grep -q "QXZ" <<<"$out"'
+git -C "$R" rm -rq many; git -C "$R" commit -q -m "many cleanup" --no-verify
+printf 're:\\d+QXZ\n' > "$W/re-warn"
+echo "1QXZ" > "$R/re.txt"; git -C "$R" add re.txt
+(export LEAK_BLOCKLIST_FILE="$W/re-warn"; cd "$R" && ./scripts/leak-guard.sh --staged >/dev/null 2>&1); rc=$?
+check "an re: term grep only warns about fails instead of passing" '[ $rc -eq 2 ]'
+git -C "$R" reset -q; rm -f "$R/re.txt"
 printf 'feat: %s QXZ\n' "$T" > "$W/msg-both.txt"
 out="$(reguard --message "$W/msg-both.txt")"
 check "a line matching a fixed and a re: term counts once" 'grep -q "1 hit(s)" <<<"$out"'

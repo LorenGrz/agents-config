@@ -11,7 +11,7 @@
 # Checks (exit 1 on any):
 #   1. nothing tracked under organizations/ except README.md and _template/
 #   2. no blocklist term in names or content, binary files included: a plain term is a case-insensitive fixed
-#      string; a `re:<ERE>` term is a case-sensitive extended regex (e.g. re:\bABC\b for a short word)
+#      string; a `re:<ERE>` term is a case-sensitive extended regex (e.g. re:\bABC\b for a short word; no ^ or $)
 #   3. no obvious secret (AWS key, private key block, GitHub/OpenAI-style token)
 #
 # It NEVER prints a blocklist term: a path that contains one is shown as <path #id>, and in CI
@@ -31,25 +31,35 @@ MODE="${1:---all}"; [ $# -gt 0 ] && shift
 BL_FILE="${LEAK_BLOCKLIST_FILE:-$HOME/.config/agents-config/blocklist}"
 SECRETS='AKIA[0-9A-Z]{16}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-[A-Za-z0-9]{32,}'
 fail=0
-tf="$(mktemp)"; rf="$(mktemp)"; sf="$(mktemp)"; trap 'rm -f "$tf" "$rf" "$sf" "$tf.all"' EXIT
+tf="$(mktemp)"; rf="$(mktemp)"; trap 'rm -f "$tf" "$rf" "$tf.all"' EXIT
 
 { printf '%s\n' "${LEAK_BLOCKLIST:-}"; [ -f "$BL_FILE" ] && cat "$BL_FILE"; } | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^\(#\|$\)/d' > "$tf.all"
 grep -v '^re:' "$tf.all" > "$tf"; { grep '^re:' "$tf.all" || true; } | sed 's/^re://' > "$rf"
 have_terms=0; { [ -s "$tf" ] || [ -s "$rf" ]; } && have_terms=1
 # a broken re: term would silently disable every re: term: refuse to run (without printing it)
-if [ -s "$rf" ]; then grep -E -f "$rf" </dev/null >/dev/null 2>&1; [ $? -eq 2 ] && { echo "leak-guard: an re: term in the blocklist is not a valid extended regex" >&2; exit 2; }; fi
+# (grep exits 2 on a syntax error, and only warns, exit 1, on a stray escape like \d that it then matches literally)
+if [ -s "$rf" ]; then
+  err="$(grep -E -f "$rf" </dev/null 2>&1 >/dev/null)"; rc=$?
+  { [ "$rc" -eq 2 ] || [ -n "$err" ]; } && { echo "leak-guard: an re: term in the blocklist is not a valid extended regex" >&2; exit 2; }
+fi
 
-# tg <grep options> [-- files...]: lines matching a term (fixed ones case-insensitive, re: ones as ERE), from
-# the files or from stdin (copied to a file first, so binary content keeps its NUL bytes)
+# Fixed terms match as case-insensitive text, re: terms as case-sensitive ERE.
+# tg <grep options>: lines of stdin that hold a term. Stdin goes to its own temp file (one per call: calls run
+# at both ends of a pipe), so binary content keeps its NUL bytes.
 tg() {
-  local opts=() files=() seen=0 a
-  for a in "$@"; do if [ "$seen" -eq 1 ]; then files+=("$a"); elif [ "$a" = -- ]; then seen=1; else opts+=("$a"); fi; done
-  [ "$seen" -eq 1 ] || { cat > "$sf"; files=("$sf"); }
-  [ -s "$tf" ] && grep "${opts[@]}" -iF -f "$tf" -- "${files[@]}" 2>/dev/null
-  [ -s "$rf" ] && grep "${opts[@]}" -E -f "$rf" -- "${files[@]}" 2>/dev/null
-  return 0
+  local in; in="$(mktemp)"; cat > "$in"
+  [ -s "$tf" ] && grep "$@" -iF -f "$tf" -- "$in"
+  [ -s "$rf" ] && grep "$@" -E -f "$rf" -- "$in"
+  rm -f "$in"; return 0
 }
-has_term() { [ "$have_terms" -eq 1 ] && [ -n "$(tg -a <<<"$1")" ]; }
+# tgz <grep options>: the same over the NUL-separated paths on stdin, through xargs (no ARG_MAX limit)
+tgz() {
+  local list; list="$(mktemp)"; cat > "$list"
+  [ -s "$tf" ] && xargs -0 -r grep "$@" -iF -f "$tf" -- < "$list" 2>/dev/null
+  [ -s "$rf" ] && xargs -0 -r grep "$@" -E -f "$rf" -- < "$list" 2>/dev/null
+  rm -f "$list"; return 0
+}
+has_term() { [ "$have_terms" -eq 1 ] && { { [ -s "$tf" ] && grep -qiF -f "$tf" <<<"$1"; } || { [ -s "$rf" ] && grep -qE -f "$rf" <<<"$1"; }; }; }
 # loc <path>: how a path may be shown (redacted when it holds a term, or always in CI)
 loc() {
   if [ -n "${CI:-}" ] || has_term "$1"; then printf '<path #%s>' "$(printf '%s' "$1" | cksum | cut -d' ' -f1)"; else printf '%s' "$1"; fi
@@ -78,7 +88,7 @@ scan_names() { # scan_names : reads NUL-separated paths
 case "$MODE" in
   --all)
     git ls-files -z | scan_names
-    [ "$have_terms" -eq 1 ] && { mapfile -d '' files < <(git ls-files -z); tg -aHn -- "${files[@]}" | cut -d: -f1,2 | sort -u | hit_list "blocklist term in content"; }
+    [ "$have_terms" -eq 1 ] && { git ls-files -z | tgz -aHn | cut -d: -f1,2 | sort -u | hit_list "blocklist term in content"; }
     git ls-files -z | xargs -0 -r grep -aHnE "$SECRETS" -- 2>/dev/null | cut -d: -f1,2 | sort -u | hit_list "possible secret"
     ;;
   --staged)
