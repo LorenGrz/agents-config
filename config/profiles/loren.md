@@ -28,6 +28,14 @@ JavaScript -> Node.js -> TypeScript -> React -> NestJS -> Supabase + WebSockets 
 - Long-term product track: Study Tracker / Developer Progress Tracker (StudyQuest).
 - Portfolio work should explain problem solved, stack, architecture decisions, lessons learned, repository link, and live demo when available.
 
+## Setup freeze
+
+- Until 2027-01-31 (ADR 0077), only in agents-config: an agent proposes a new ADR, skill or hook only after the
+  same failure happened twice in real work. Log each first failure in
+  `~/projects/agents-config/.scratch/setup-freeze/fallas.md` (the main checkout, never a worktree) and check it
+  for a match before proposing. Still allowed: what Loren asks for explicitly, an ADR the baseline requires,
+  and fixes to what exists. After 2027-01-31, remind Loren to review this section unless `fallas.md` already records that the reminder was given; then record it there.
+
 ## Pull requests
 
 - One ticket per PR, in every repo, also where an org's policy allows more.
