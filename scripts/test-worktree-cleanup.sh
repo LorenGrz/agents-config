@@ -170,6 +170,10 @@ git -C "$O" branch own-work; git -C "$O" checkout -q own-work; git -C "$O" commi
 git -C "$O" branch pushed; git -C "$O" update-ref refs/remotes/origin/pushed "$(head_of "$O")"; old pushed
 git -C "$O" worktree add -q -b in-wt "$O-in-wt"; old in-wt
 git -C "$O" branch dev; old dev
+git -C "$O" branch LorenGrz/vacia; old LorenGrz/vacia
+git -C "$O" worktree add -q -b reset-work "$O-reset"; git -C "$O-reset" commit -q --allow-empty -m precious
+git -C "$O-reset" reset -q --hard main; git -C "$O" worktree remove "$O-reset"; old reset-work
+git -C "$O" branch v1; git -C "$O" tag v1; old v1
 out="$(bash "$HOOK" --cwd "$O" --dry-run)"
 check "orphan: --dry-run lists an old empty branch and keeps it" 'has_branch "$O" orphan-old && grep -q "borraría la rama orphan-old" <<<"$out"'
 out="$(bash "$HOOK" --cwd "$O")"
@@ -179,6 +183,9 @@ check "orphan: a branch with a commit of its own is kept" 'has_branch "$O" own-w
 check "orphan: a branch with origin/<b> is kept" 'has_branch "$O" pushed'
 check "orphan: a branch checked out in a worktree is kept" 'has_branch "$O" in-wt && [ -d "$O-in-wt" ]'
 check "orphan: base names are never deleted" 'has_branch "$O" dev'
+check "orphan: a name with a slash (Orca's LorenGrz/<name>) is deleted" '! has_branch "$O" LorenGrz/vacia'
+check "orphan: work reset away that only the reflog keeps is not deleted" 'has_branch "$O" reset-work'
+check "orphan: a branch named like a tag is still handled" '! has_branch "$O" v1'
 
 # --- no gh: silent, exit 0 (PATH with only the tools the hook needs)
 mkdir -p "$W/nogh"; for c in bash git jq sed grep head cat timeout dirname basename; do ln -sf "$(command -v "$c")" "$W/nogh/$c"; done

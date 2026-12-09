@@ -205,7 +205,8 @@ clean_repo() {
   done
 
   # Ramas huérfanas (ADR 0079): sin worktree, sin commits fuera de la base, sin origin/<rama> y con el reflog quieto
-  # 24 h. Su punta ya está en la base, así que borrarlas no pierde nada; quedan cuando un worktree se borra a mano.
+  # 24 h. Su punta y todo su reflog ya están en la base (un reset deja trabajo solo en el reflog), así que borrarlas
+  # no pierde nada; quedan cuando un worktree se borra a mano.
   [ -n "$base" ] || return 0
   local gcd used b
   gcd="$(git -C "$main" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
@@ -215,11 +216,13 @@ clean_repo() {
     case "$b" in ''|main|master|dev|develop) continue ;; esac
     grep -qxF "$b" <<<"$used" && continue
     git -C "$main" show-ref --verify --quiet "refs/remotes/origin/$b" && continue
-    [ "$(git -C "$main" rev-list --count "$base..refs/heads/$b" 2>/dev/null)" = 0 ] || continue
     [ -f "$gcd/logs/refs/heads/$b" ] && [ -z "$(find "$gcd/logs/refs/heads/$b" -maxdepth 0 -mmin -1440 2>/dev/null)" ] || continue
+    local logged; logged="$(git -C "$main" reflog show --format=%H "refs/heads/$b" 2>/dev/null)" || continue
+    # shellcheck disable=SC2086  # one oid per word
+    [ "$(git -C "$main" rev-list --count "refs/heads/$b" $logged --not "$base" 2>/dev/null)" = 0 ] || continue
     if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): borraría la rama $b (sin commits propios ni worktree)"); continue; fi
     git -C "$main" branch -D "$b" >/dev/null 2>&1 && lines+=("worktree-cleanup: borré la rama $b (sin commits propios ni worktree)")
-  done < <(git -C "$main" for-each-ref --format='%(refname:short)' refs/heads/)
+  done < <(git -C "$main" for-each-ref --format='%(refname:lstrip=2)' refs/heads/)
   return 0
 }
 
