@@ -6,7 +6,7 @@ Estado: aceptado (2026-11-19). Ajusta 0032 en cómo se lanza el agente. Ajustado
 
 Hasta ahora `stack-sync`, ante un conflicto, abría un agente suelto con `orca agent launch`. Loren pidió usar las
 automatizaciones de Orca: un prompt programado que un agente corre en un workspace registrado, con un precheck
-(un comando de shell: si sale con 0 la corrida sigue, si no se saltea y queda en el historial). La carpeta del workspace ya
+(un comando de shell: si sale con 0 la corrida sigue, si no se saltea y queda en el historial). La carpeta del producto de trabajo ya
 es un workspace de Orca y contiene todos los worktrees de los PR, y Orca lanza Claude sin pedir permisos.
 
 ## Decisión

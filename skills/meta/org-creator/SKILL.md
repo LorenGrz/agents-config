@@ -20,7 +20,7 @@ Read `organizations/README.md` (the contract) first.
 3. **Extract, do not invent.** From each repo read `AGENTS.md`/`CLAUDE.md`, `.claude/` (skills, commands, hooks), CI, PR/issue templates, `docs/`. Write what is stated there; mark anything inferred as a question for the user.
    - `POLICIES.md`: a summary of about 10 lines (validation fails above 15), then sections for workflow and git, architecture standards, UI and accessibility, integrations and data. Never put secrets, credentials or tokens in it.
    - Move domain-specific skills and commands into `skills/` and `commands/`. Generic ones are already in the base packs: replace a pack item with the org's own variant through `replaces` (and `assets` stack filters when it only applies to some stacks) instead of keeping both.
-   - `org.json`: `match`, `defaults`, `blocklist_terms` (every name, product or system that must never reach the public repo), `index` and `critical` rows for the org's skills.
+   - `org.json`: `match`, `defaults`, `blocklist_terms` (every name, product or system that must never reach the public repo; a short word goes as `re:\\b<WORD>\\b`, a case-sensitive regex, so it does not match inside other words), `index` and `critical` rows for the org's skills.
    - `interview.md`: only questions the base interview does not already ask.
 4. **Check against the baseline**: an org may override conventions, never `config/baseline.md` (secrets, verification, least privilege, safe git, critical decisions asked, confirmation for outward actions). If a policy conflicts, say so and keep the baseline.
 5. **Validate**: `scripts/orgs.sh validate <name>`, then apply it to a throwaway project with `scripts/project-agents.sh --org <name>` and check the result.
