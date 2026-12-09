@@ -28,7 +28,7 @@ The Plan L lane of `AGENTS.md` "Workflow lanes", loaded only when it is picked.
 5. **What a lead does.** It implements with the repo's skills, may start `worker` and `scout`, commits on the
    task branch and runs only the tests of each functionality it closes (ADR 0071). It never runs lint,
    typecheck, build or the whole suite, verifies in a browser, starts a reviewer, pushes, or opens the PR
-   (ADR 0048).
+   (ADR 0048). The lead's brief carries these limits: a lead does not load this skill.
 6. **Review and PR.** The parent runs the two-axis review (`review-handoff`); the PR follows the repo's or
    org's policy.
 
