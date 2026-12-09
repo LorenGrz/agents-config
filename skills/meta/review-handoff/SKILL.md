@@ -7,7 +7,7 @@ description: Use when a PR is about to be opened, a Plan L is about to be merged
 
 ## Objective
 
-Two separate reviewer agents (one in Plan S on a personal repo, see below) check the committed diff, one axis each, before the PR is opened or the Plan L
+Two separate reviewer agents (one in Plan S on a personal repo, see below) check the committed diff, one report per axis, before the PR is opened or the Plan L
 is merged: **Standards** (the repo's documented rules and a smell baseline, and the CI checks run once) and
 **Spec** (the diff against the ticket or spec). They never edit, and neither is the session that wrote the
 code. The two reports stay apart: code can follow every rule and build the wrong thing, or the reverse.
@@ -62,11 +62,11 @@ code. The two reports stay apart: code can follow every rule and build the wrong
 
    | Reviewer | Claude Code CLI | T3 Code | Orca |
    |---|---|---|---|
-   | Default (`reviewer`) | Two `reviewer` subagents, one brief each (single reviewer: one subagent) | Two `reviewer` subagents when the thread runs on Claude; otherwise two `delegate_task` with `role: "review"` to the reviewer's model | Two Orca workers on the reviewer's model (`orchestration`) |
+   | Default (`reviewer`) | Two `reviewer` subagents, one brief each (single reviewer: one subagent) | Two `reviewer` subagents when the thread runs on Claude; otherwise two `delegate_task` with `role: "review"` to the reviewer's model (single reviewer: one) | Two Orca workers on the reviewer's model (`orchestration`; single reviewer: one) |
    | Another provider, on request | Save each brief outside the worktree (it must stay clean); from the worktree, run `~/.agents/skills/meta/gemini-delegate/scripts/gemini-delegate.sh run -f <brief> --model <id from "agy models">` once per brief as a background Bash command and read the whole file at the `log:` path it prints (stdout shows only the last 40 lines). Codex: `/codex:review --base <base>` (`codex-review`); it takes no brief, so judge its report by that skill's rules, not by step 5 | `delegate_task` per brief with `role: "review"`, `mode: "async"` and that provider, model and options as `target` | Orca workers of that agent, one per brief; their `worker_done` brings the result |
 
 5. A Standards result without findings and check output, or a Spec result without findings, is a failed
-   run: send that brief again as a new run; it does not count as the re-review. When both return, compare
+   run: send that brief again as a new run; it does not count as the re-review. When every reviewer returns, compare
    status and HEAD with step 2. If a reviewer changed anything, report it; discard nothing without the
    user's OK.
 6. Show the reports under `## Standards` and `## Spec`, as returned, without merging or reordering findings
