@@ -15,7 +15,7 @@ es un workspace de Orca y contiene todos los worktrees de los PR, y Orca lanza C
   una vez por (PR, commit base). `stack-sync.sh --pending` sale con 0 si la cola tiene algo y con 1 si no, sin
   tocar nada ni usar la red.
 - La automatización de Orca «stack-sync: conflictos de PR» corre cada 5 minutos en el workspace de la carpeta del
-  repo de trabajo, con `--pending` como precheck. Su Claude procesa la cola de a un brief: resuelve en ese worktree, corre los
+  producto de trabajo, con `--pending` como precheck. Su Claude procesa la cola de a un brief: resuelve en ese worktree, corre los
   checks, commitea el merge, deja la marca de 0042 y borra el brief (o lo mueve a `failed/` con el motivo).
 - El agente no pushea, por la guarda de la org; el timer de 0032 pushea la resolución en su corrida siguiente.
 - Los merges sin conflicto y los push siguen en el timer de systemd, que anda aunque Orca esté cerrado.

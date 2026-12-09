@@ -1,6 +1,7 @@
 # 0015 — Guarda de filtraciones y archivos de plugin generados
 
 Estado: aceptado (2026-11-04).
+Ajustado por [0078](0078-leak-guard-terminos-regex.md): la blocklist acepta términos `re:` (regex extendida que distingue mayúsculas).
 
 ## Contexto
 
