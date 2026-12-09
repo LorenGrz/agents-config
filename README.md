@@ -57,7 +57,7 @@ flowchart LR
   P -- Plan S --> S[Plan corto]
   P -- Plan L --> G[grilling, spec y tickets] --> WL[un líder por repo o workspace, con sus workers]
   W --> O[El worker commitea por funcionalidad; el orquestador revisa]
-  D & S & O & WL --> R["Revisión: Standards y Spec en paralelo"] --> M["PR o merge: lo que queda de la spec va a un ADR"]
+  D & S & O & WL --> R["Revisión: Standards y Spec (en paralelo, o un reviewer en Plan S personal)"] --> M["PR o merge: lo que queda de la spec va a un ADR"]
 ```
 
 | Harness | Líder | `worker` | Reviewer |

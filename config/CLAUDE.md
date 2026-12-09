@@ -23,7 +23,7 @@ AGENTS.md index say which. Where skills overlap, one default per task:
 
 - The lane question is one `AskUserQuestion`, ordered by recommendation (ADR 0069): the recommended
   option first, then the rest from most to least fitting. Plan S/L call `EnterPlanMode`. Plan S loads `ponytail:ponytail` at the start and
-  starts subagents only when the work needs them. Plan L loads the `plan-l` skill. A plan the user starts directly
+  starts subagents only when the work needs them. Plan L loads the `plan-l` skill; its leads, `worker` and `reasoner` work in the worktree of the task branch. A plan the user starts directly
   ends with "Plan S/L because …".
 - `lane-guard.sh` checks that both lane questions offer every option and put the recommended one first (ADR 0069). Picking Orquestar makes the
   `orquestar.sh` hook inject the procedure: leads are separate sessions (Orca `worker-start`, T3 Code
