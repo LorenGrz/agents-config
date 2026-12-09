@@ -161,6 +161,25 @@ check "a leftover folder with only caches but a live process inside: kept and re
 kill $busy 2>/dev/null; wait $busy 2>/dev/null
 rm -rf "$R-keep" "$R-run"; git -C "$R" worktree remove "$R-verif-old"; git -C "$R" worktree remove "$R-verif-new"; echo '{}' >"$FAKE_ORCA_LIST"
 
+# --- orphan branches: no worktree, no commits outside the base, no origin/<b>, reflog untouched for 24 h (ADR 0079)
+O="$W/r3/repo-o"; mkrepo "$O"
+old() { touch -d '2 days ago' "$O/.git/logs/refs/heads/$1"; }
+git -C "$O" branch orphan-old; old orphan-old
+git -C "$O" branch orphan-new
+git -C "$O" branch own-work; git -C "$O" checkout -q own-work; git -C "$O" commit -q --allow-empty -m own; git -C "$O" checkout -q main; old own-work
+git -C "$O" branch pushed; git -C "$O" update-ref refs/remotes/origin/pushed "$(head_of "$O")"; old pushed
+git -C "$O" worktree add -q -b in-wt "$O-in-wt"; old in-wt
+git -C "$O" branch dev; old dev
+out="$(bash "$HOOK" --cwd "$O" --dry-run)"
+check "orphan: --dry-run lists an old empty branch and keeps it" 'has_branch "$O" orphan-old && grep -q "borraría la rama orphan-old" <<<"$out"'
+out="$(bash "$HOOK" --cwd "$O")"
+check "orphan: an old empty branch with no worktree is deleted and reported" '! has_branch "$O" orphan-old && grep -q "^worktree-cleanup: borré la rama orphan-old (sin commits propios ni worktree)" <<<"$out"'
+check "orphan: a branch created today is kept" 'has_branch "$O" orphan-new'
+check "orphan: a branch with a commit of its own is kept" 'has_branch "$O" own-work'
+check "orphan: a branch with origin/<b> is kept" 'has_branch "$O" pushed'
+check "orphan: a branch checked out in a worktree is kept" 'has_branch "$O" in-wt && [ -d "$O-in-wt" ]'
+check "orphan: base names are never deleted" 'has_branch "$O" dev'
+
 # --- no gh: silent, exit 0 (PATH with only the tools the hook needs)
 mkdir -p "$W/nogh"; for c in bash git jq sed grep head cat timeout dirname basename; do ln -sf "$(command -v "$c")" "$W/nogh/$c"; done
 mkwt "$R" feat-nogh; merged feat-nogh "$(head_of "$R-feat-nogh")" 61
