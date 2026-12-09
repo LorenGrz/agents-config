@@ -148,6 +148,23 @@ check "re: term in a file name fails and is redacted" '[ $rc -ne 0 ] && ! grep -
 git -C "$R" reset -q; rm -f "$R/QXZ-notes.md"
 check "re: term in a ref name fails" '! reguard --refs feat/QXZ-1 >/dev/null'
 git -C "$R" rm -q re.txt; git -C "$R" commit -q -m "re cleanup" --no-verify
+printf 'ab\0cd\0QXZ\0' > "$R/re.bin"; git -C "$R" add re.bin
+out="$(reguard --staged)"; rc=$?
+check "re: term inside a staged binary blob fails" '[ $rc -ne 0 ]'
+check "a staged binary blob prints no null-byte warning" '! grep -q "null byte" <<<"$out"'
+git -C "$R" reset -q; rm -f "$R/re.bin"
+printf 're:\\bQXZ\\b\n' > "$W/re-only"
+echo "QXZ" > "$R/re.txt"; git -C "$R" add re.txt
+(export LEAK_BLOCKLIST_FILE="$W/re-only"; cd "$R" && ./scripts/leak-guard.sh --staged >/dev/null 2>&1); rc=$?
+check "a blocklist with only re: terms still checks" '[ $rc -ne 0 ]'
+printf 're:\\bQXZ\\b\nre:foo[\n' > "$W/re-bad"
+out="$(export LEAK_BLOCKLIST_FILE="$W/re-bad"; cd "$R" && ./scripts/leak-guard.sh --all 2>&1)"; rc=$?
+check "an invalid re: term fails instead of passing" '[ $rc -ne 0 ]'
+check "the invalid re: term is not printed" '! grep -q "foo\[" <<<"$out"'
+git -C "$R" reset -q; rm -f "$R/re.txt"
+printf 'feat: %s QXZ\n' "$T" > "$W/msg-both.txt"
+out="$(reguard --message "$W/msg-both.txt")"
+check "a line matching a fixed and a re: term counts once" 'grep -q "1 hit(s)" <<<"$out"'
 
 printf 'feat: fine\n\n# Changes to be committed:\n# diff mentions %s\n' "$T" > "$W/msg-v.txt"
 guard --message "$W/msg-v.txt" >/dev/null; rc=$?
