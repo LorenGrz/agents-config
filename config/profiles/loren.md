@@ -34,7 +34,7 @@ JavaScript -> Node.js -> TypeScript -> React -> NestJS -> Supabase + WebSockets 
   same failure happened twice in real work. Log each first failure in
   `~/projects/agents-config/.scratch/setup-freeze/fallas.md` (the main checkout, never a worktree) and check it
   for a match before proposing. Still allowed: what Loren asks for explicitly, an ADR the baseline requires,
-  and fixes to what exists. After 2027-01-31, remind Loren once to review this section.
+  and fixes to what exists. After 2027-01-31, remind Loren to review this section unless `fallas.md` already records that the reminder was given; then record it there.
 
 ## Pull requests
 
