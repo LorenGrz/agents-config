@@ -6,14 +6,20 @@
 # line that queues the editor in `capture()` (hooks/register.tsx). Idempotent; a plugin update
 # overwrites the file, so install.sh re-runs this after installing plugins.
 #
+# The target line, by plugin version (indentation is kept; CRLF files, as on Windows, are handled):
+#   < 0.3.0   `  if (file !== '') enqueue($, n, file)`
+#   0.3.0     `    enqueue($, n, at, file)`          (inside an `if (file !== '') {` block)
+# The Edit button's own `enqueue(...)` call is mid-line, so the anchored match never touches it.
+#
 # Usage: paste-preview-no-autoedit.sh [--dry-run]
 set -euo pipefail
 
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
 
-LINE="  if (file !== '') enqueue(\$, n, file)"
-MARK="  // local patch (agents-config): the editor no longer opens on paste; the Edit button still does."
+# ERE for a whole line (optional trailing CR): indentation, then one of the forms above.
+TARGET='^[[:space:]]*(if \(file !== '"''"'\) )?enqueue\(\$, n, (at, )?file\)'$'\r''?$'
+MARK="// local patch (agents-config): the editor no longer opens on paste; the Edit button still does."
 PLUGINS="${CLAUDE_PLUGINS_DIR:-$HOME/.claude/plugins}"
 
 patched=0
@@ -22,8 +28,8 @@ while IFS= read -r f; do
     echo "ok:      already patched: ${f#"$HOME"/}"
     continue
   fi
-  if ! grep -qxF -- "$LINE" "$f"; then
-    echo "warn:    target line not found (plugin changed?): ${f#"$HOME"/}" >&2
+  if [ "$(grep -cE -- "$TARGET" "$f")" -ne 1 ]; then
+    echo "warn:    target line not found exactly once (plugin changed?): ${f#"$HOME"/}" >&2
     continue
   fi
   if [ "$DRY_RUN" -eq 1 ]; then
@@ -31,7 +37,17 @@ while IFS= read -r f; do
     continue
   fi
   tmp="$(mktemp)"
-  awk -v line="$LINE" -v mark="$MARK" '$0 == line { print mark; print "  //" substr($0, 2); next } { print }' "$f" >"$tmp"
+  # The regex goes through ENVIRON: `awk -v` would eat its backslashes. BINMODE=3: gawk on Windows (Git Bash)
+  # reads and writes in text mode and would strip every CR of the file; no effect elsewhere.
+  RE="$TARGET" awk -v BINMODE=3 -v mark="$MARK" '
+    $0 ~ ENVIRON["RE"] {
+      match($0, /^[[:space:]]*/); indent = substr($0, 1, RLENGTH); rest = substr($0, RLENGTH + 1)
+      cr = (substr($0, length($0)) == "\r") ? "\r" : ""
+      print indent mark cr
+      print indent "// " rest
+      next
+    }
+    { print }' "$f" >"$tmp"
   cat "$tmp" >"$f" && rm -f "$tmp"
   echo "patched: ${f#"$HOME"/}"
   patched=$((patched + 1))
