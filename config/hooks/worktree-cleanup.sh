@@ -20,7 +20,10 @@
 #   worktree-cleanup.sh --cwd <dir> [--dry-run]   manual run: plain-text summary; --dry-run only lists.
 set -uo pipefail
 
-BUDGET=10   # seconds for the whole run
+win=0; case "${OSTYPE:-}" in msys* | cygwin*) win=1 ;; esac  # Git Bash; $OSTYPE needs no PATH
+# seconds for the whole run. Windows: 30, every process spawn is slow there and worktree-frenar.sh asks
+# PowerShell for the process list (~2 s a worktree); still under the 60 s hook timeout (ADR 0080).
+BUDGET=10; [ "$win" -eq 0 ] || BUDGET=30
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CALL_MAX=5  # seconds for one gh call
 ORCA="${WORKTREE_CLEANUP_ORCA:-orca}"  # the tests point it at a fake
@@ -73,9 +76,11 @@ idle_24h() {
 }
 
 # runs_inside <dir>: some process has its cwd there. A live `next dev` leaves exactly a folder with only .next
-# (ADR 0065). Without /proc (macOS) it answers yes, so nothing is deleted.
+# (ADR 0065). Without /proc (macOS) it answers yes, so nothing is deleted. On Windows (Git Bash) /proc only shows
+# MSYS processes, never a native node, so it answers yes too (ADR 0080).
 runs_inside() {
   [ -d /proc/self ] || return 0
+  [ "$win" -eq 0 ] || return 0
   local p c
   for p in /proc/[0-9]*; do
     c="$(readlink "$p/cwd" 2>/dev/null)" || continue
@@ -106,12 +111,14 @@ leftovers() {
 # orca_stale <prefix...>: Orca entries under <main>-* whose folder no longer exists
 orca_stale() {
   [ "$#" -gt 0 ] || return 0
-  local json p pre
+  local json p pre cmp
   json="$(orca_call worktree list --json 2>/dev/null)" || return 0
   while IFS= read -r p; do
     [ -n "$p" ] && [ ! -e "$p" ] || continue
+    # Windows: Orca may list C:\x, C:/x or /c/x; the prefixes come from git as C:/x (ADR 0080)
+    cmp="$p"; [ "$win" -eq 0 ] || cmp="$(cygpath -m "$p" 2>/dev/null || printf '%s' "$p")"
     for pre in "$@"; do
-      case "$p" in "$pre"*) ;; *) continue ;; esac
+      case "$cmp" in "$pre"*) ;; *) continue ;; esac
       if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): quitaría de Orca $p (la carpeta ya no existe)"); break; fi
       orca_call worktree rm --worktree "path:$p" --json >/dev/null 2>&1 &&
         lines+=("worktree-cleanup: quité de Orca $p (la carpeta ya no existía)")
@@ -235,7 +242,10 @@ main() {
     cwd="$(jq -r '.cwd // empty' 2>/dev/null || true)"
   fi
   [ -n "$cwd" ] && [ -d "$cwd" ] || { [ "$manual" -eq 1 ] && [ -n "$cwd" ] && return 0; cwd="$PWD"; }
-  cwd_real="$(cd "$cwd" 2>/dev/null && pwd -P)" || return 0
+  # On Windows as git writes paths (C:/x/y, `pwd -W`), not /c/x/y: compared with `git worktree list`, a /c/ path
+  # never matched and the worktree holding the session was not protected (ADR 0080).
+  local pwd_flag=-P; [ "$win" -eq 0 ] || pwd_flag=-W
+  cwd_real="$(cd "$cwd" 2>/dev/null && pwd $pwd_flag)" || return 0
 
   if git -C "$cwd_real" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     clean_repo "$cwd_real"

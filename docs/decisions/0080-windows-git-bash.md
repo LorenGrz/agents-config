@@ -1,0 +1,49 @@
+# 0080 — Los hooks corren en Windows con Git Bash
+
+Estado: aceptado (2026-12-10). Ajusta 0065 y 0075.
+
+## Contexto
+
+El setup se instaló en una PC con Windows 11 (Claude Code nativo, que corre los hooks con Git Bash). Todo estaba
+pensado para Linux y macOS, y en Windows se rompía de formas que no avisan:
+
+- Claude Code manda las rutas como `C:\x\y`. `format-file.sh` subía con `dirname` hasta `/`, que una ruta de
+  Windows nunca alcanza (`C:` o `.` son puntos fijos): cada edición esperaba el timeout del hook.
+- Git escribe las rutas como `C:/x/y` y bash como `/c/x/y`. `worktree-cleanup.sh` comparaba las dos, así que no
+  reconocía el worktree de la sesión y no lo protegía.
+- `/proc` de MSYS solo ve los procesos de MSYS. Un `node` nativo (un dev server) no aparece: `worktree-frenar.sh`
+  y `runs_inside` contestaban "no corre nada". `ps -o` no existe en MSYS.
+- `jq.exe` termina las líneas con CRLF. En un `while read` el CR queda pegado a cada valor: una ruta con CR "no
+  existe", y la limpieza le pidió a Orca quitar un worktree vivo.
+- `ln -s` de Git Bash copia en vez de enlazar, salvo con `MSYS=winsymlinks:nativestrict` y el Modo
+  desarrollador: una copia no sigue `git pull`.
+
+## Decisión
+
+Windows se soporta con Git Bash; los hooks detectan Windows con `$OSTYPE` (`msys*` o `cygwin*`), que no depende
+del PATH.
+
+- `install.sh`, en Windows: exporta `MSYS=winsymlinks:nativestrict`, prueba un symlink y corta si no hay Modo
+  desarrollador; exige `jq` y escribe `~/.local/bin/jq`, que corre `jq.exe -b` (LF) buscándolo en el PATH en cada
+  llamada. Así ningún hook tiene que acordarse del CR.
+- Rutas: los hooks pasan a la forma que usan sus pares. `format-file.sh` convierte con `cygpath -u` y su `find_up`
+  corta cuando `dirname` deja de cambiar; `worktree-cleanup.sh` y `worktree-frenar.sh` usan `pwd -W` (`C:/x/y`)
+  para compararse con git, y la limpieza normaliza con `cygpath -m` las rutas que lista Orca.
+- Procesos: `worktree-frenar.sh` cuenta como adentro un proceso de MSYS con el cwd adentro (por `/proc`, pasado a
+  PID de Windows con `/proc/<pid>/winpid`) o un proceso nativo cuya línea de comandos nombra la carpeta (por
+  PowerShell, `Win32_Process`), salvo él mismo, sus padres y sus subshells; frena con `taskkill` (`/T`, después
+  `/F`). Si no puede listar, contesta que hay algo corriendo. `runs_inside` contesta que sí, como en macOS.
+- `worktree-cleanup.sh` tiene 30 s de presupuesto en Windows (10 en el resto): cada consulta de procesos cuesta
+  unos 2 s.
+
+## Consecuencias
+
+- Requisitos en Windows: Git for Windows, `jq` (winget), Modo desarrollador y `~/.local/bin` antes que la carpeta
+  de `jq.exe` en el PATH.
+- Un proceso nativo con el cwd adentro pero sin la carpeta en su línea de comandos no se ve (Windows no deja leer
+  el cwd de otro proceso). Windows igual bloquea borrar una carpeta que es el cwd de un proceso, así que
+  `git worktree remove` falla en vez de dejarla a medias.
+- En Windows nunca se borra una carpeta sobrante con solo caché (`runs_inside` siempre dice que sí): se reporta.
+- Los tests de `format-file`, `worktree-frenar` y `worktree-cleanup` corren también en Git Bash, con casos propios
+  de Windows. El resto de la suite todavía falla en Windows por el propio harness (symlinks, CRLF, `/proc`); el CI
+  sigue en Linux.

@@ -49,6 +49,7 @@ jobs:
           bash scripts/test-worktree-cleanup.sh
           bash scripts/test-worker-commit.sh
           bash scripts/test-paste-preview-patch.sh
+          bash scripts/test-format-file.sh
           bash scripts/test-orquestar.sh
           bash skills/devops/project-init/scripts/test-manifest.sh
           bash skills/devops/project-init/scripts/test-docs-check.sh
