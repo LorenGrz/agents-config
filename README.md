@@ -21,8 +21,20 @@ git clone https://github.com/LorenGrz/agents-config ~/projects/agents-config
 `--org <name> <git-url>`; detalle en [config/README.md](config/README.md). También podés pedir «instalá este repo»
 en una sesión abierta en el clon (skill `agents-config-setup`).
 
-Requisitos: bash 4+, `jq`, `node` y GNU sed/awk/xargs/tar (macOS: `brew install bash gnu-sed gawk findutils gnu-tar`;
-Windows: Git Bash, e `install.sh` imprime el `winget install` de lo que falte, ADR 0080).
+Requisitos: bash 4+, `jq`, `node` y GNU sed/awk/xargs/tar (macOS: `brew install bash gnu-sed gawk findutils gnu-tar`).
+
+Windows ([ADR 0080](docs/decisions/0080-windows-git-bash.md)): se instala y corre desde Git Bash (Git for Windows
+trae bash y las herramientas GNU). Además:
+
+```powershell
+winget install --exact --id jqlang.jq     # después, abrir una terminal nueva
+winget install --exact --id OpenJS.NodeJS.LTS  # hooks de plugins (ADR 0081); install.sh avisa si falta
+start ms-settings:developers             # activar el Modo desarrollador: symlinks sin admin
+```
+
+`install.sh` corta si no puede crear symlinks nativos y escribe `~/.local/bin/jq`, que corre `jq.exe -b`: sin eso
+cada línea de `jq` trae un CR que rompe los hooks. `~/.local/bin` tiene que ir antes que la carpeta de `jq.exe` en
+el PATH (winget la agrega al final).
 
 ```bash
 # 2. Marketplace de Claude Code: skills globales, subagentes y hooks genéricos; sin reglas, archivos generados ni merge

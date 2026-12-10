@@ -8,6 +8,10 @@ W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 pass=0; failn=0
 check() { if eval "$2"; then pass=$((pass + 1)); echo "ok   $1"; else failn=$((failn + 1)); echo "FAIL $1"; fi; }
+# Windows (Git Bash, ADR 0080): the hook works with paths as git writes them (C:/x, `pwd -W`), so that is what it
+# hands to Orca; WG is $W in that form (the same as $W elsewhere).
+win=0; case "${OSTYPE:-}" in msys* | cygwin*) win=1 ;; esac
+WG="$W"; [ $win -eq 0 ] || WG="$(cd "$W" && pwd -W)"
 
 # fake gh: `gh pr list --repo R --head B ...` prints $FAKE_PRS/<B with / as _>.json, or [] when there is none
 mkdir -p "$W/bin" "$W/prs"
@@ -145,10 +149,15 @@ printf '{"ok":true,"result":{"worktrees":[{"path":"%s","isMainWorktree":true},{"
 out="$(bash "$HOOK" --cwd "$R")"
 check "merged PR with the base merged on top (squash): deleted" '[ ! -d "$R-feat-after" ] && ! has_branch "$R" feat-after && grep -q "borré .*feat-after.*PR #71" <<<"$out"'
 check "merged PR with an own commit after it: kept" '[ -d "$R-feat-own" ] && has_branch "$R" feat-own'
-check "Orca is asked to remove it first" 'grep -q "worktree rm --worktree path:$R-feat-after" "$FAKE_ORCA_LOG"'
+check "Orca is asked to remove it first" 'grep -q "worktree rm --worktree path:${R/#$W/$WG}-feat-after" "$FAKE_ORCA_LOG"'
 check "a detached worktree with nothing of its own, 24 h idle: reported, not deleted" '[ -d "$R-verif-old" ] && grep -q "verif-old (sin rama) no tiene nada fuera de origin/main y lleva 24 h sin uso" <<<"$out"'
 check "the same, but fresh: neither deleted nor reported" '[ -d "$R-verif-new" ] && ! grep -q verif-new <<<"$out"'
-check "a leftover folder with only caches: deleted" '[ ! -e "$R-old" ] && grep -q "borré .*repo-a-old (ya no era worktree" <<<"$out"'
+if [ $win -eq 0 ]; then
+  check "a leftover folder with only caches: deleted" '[ ! -e "$R-old" ] && grep -q "borré .*repo-a-old (ya no era worktree" <<<"$out"'
+else  # no way to see a native process inside it: kept, like on macOS
+  check "Windows: a leftover folder with only caches: kept and reported" '[ -d "$R-old" ] && grep -q "no borré .*repo-a-old (solo caché): tiene procesos" <<<"$out"'
+  rm -rf "$R-old"
+fi
 check "a leftover folder with a file of its own: kept" '[ -f "$R-keep/notas.txt" ] && ! grep -q "repo-a-keep" <<<"$out"'
 check "a stale Orca entry of this repo: removed from Orca" 'grep -q "worktree rm --worktree path:$R-gone" "$FAKE_ORCA_LOG" && grep -q "quité de Orca .*repo-a-gone" <<<"$out"'
 check "an Orca entry of another folder, or one that exists: not touched" '! grep -q "path:$W/other-gone" "$FAKE_ORCA_LOG" && ! grep -q "path:$R-verif-new" "$FAKE_ORCA_LOG"'
@@ -188,7 +197,19 @@ check "orphan: work reset away that only the reflog keeps is not deleted" 'has_b
 check "orphan: a branch named like a tag is still handled" '! has_branch "$O" v1'
 
 # --- no gh: silent, exit 0 (PATH with only the tools the hook needs)
-mkdir -p "$W/nogh"; for c in bash git jq sed grep head cat timeout dirname basename; do ln -sf "$(command -v "$c")" "$W/nogh/$c"; done
+mkdir -p "$W/nogh"
+tools="bash git jq sed grep head cat timeout dirname basename"
+# Windows: worktree-frenar.sh lists processes through PowerShell; jq is jq.exe -b (the install.sh shim looks it up
+# on a PATH this test replaces)
+[ $win -eq 0 ] || tools="${tools/ jq / } cut sort tr powershell.exe"
+if [ $win -eq 1 ]; then
+  printf '#!/bin/sh\nexec "%s" -b "$@"\n' "$(command -v jq.exe)" >"$W/nogh/jq"; chmod +x "$W/nogh/jq"
+fi
+for c in $tools; do
+  if [ $win -eq 0 ]; then ln -sf "$(command -v "$c")" "$W/nogh/$c"
+  # Git Bash: ln -s copies, and a copied MSYS .exe does not start away from its DLLs; a wrapper does
+  else printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$c")" >"$W/nogh/$c"; chmod +x "$W/nogh/$c"; fi
+done
 mkwt "$R" feat-nogh; merged feat-nogh "$(head_of "$R-feat-nogh")" 61
 out="$(jq -n --arg c "$R" '{cwd:$c}' | PATH="$W/nogh" bash "$HOOK"; echo "rc=$?")"
 check "without gh it exits 0 with no output and deletes nothing" '[ "$out" = "rc=0" ] && [ -d "$R-feat-nogh" ]'

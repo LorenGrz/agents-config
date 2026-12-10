@@ -48,6 +48,8 @@ jobs:
           bash scripts/test-worktree-frenar.sh
           bash scripts/test-worktree-cleanup.sh
           bash scripts/test-worker-commit.sh
+          bash scripts/test-paste-preview-patch.sh
+          bash scripts/test-format-file.sh
           bash scripts/test-orquestar.sh
           bash scripts/test-marcar-capturas.sh
           bash scripts/test-install-windows.sh

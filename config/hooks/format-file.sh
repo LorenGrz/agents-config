@@ -7,6 +7,10 @@ payload="$(cat)"
 f="$(printf '%s' "$payload" | jq -r '.toolCall.args.TargetFile // .toolCall.args.AbsolutePath // .tool_response.filePath // .tool_input.file_path // empty' 2>/dev/null)"
 [ -n "$f" ] && [ -f "$f" ] || { echo '{}'; exit 0; }
 
+# Windows (Git Bash): Claude Code sends C:\x\y; as /c/x/y, dirname and the prefixes below work as on Linux.
+posix() { case "$1" in [A-Za-z]:[\\/]*) command -v cygpath >/dev/null 2>&1 && { cygpath -u "$1"; return; } ;; esac; printf '%s' "$1"; }
+f="$(posix "$f")"
+
 # Pausa por carpeta: si el archivo está bajo un prefijo de ~/.claude/format-skip (uno por
 # línea, # comenta), no se formatea. Sirve para repos que todavía no pasaron por un formateo
 # general: formatear al tocar un archivo viejo mete cientos de líneas ajenas al cambio en el
@@ -15,6 +19,7 @@ skip="${CLAUDE_FORMAT_SKIP:-$HOME/.claude/format-skip}"
 if [ -f "$skip" ]; then
   while IFS= read -r prefix; do
     prefix="${prefix%%#*}"; prefix="${prefix%"${prefix##*[![:space:]]}"}"
+    [ -n "$prefix" ] && prefix="$(posix "$prefix")"
     [ -n "$prefix" ] && [[ "$f" == "$prefix"* ]] && { echo '{}'; exit 0; }
   done < "$skip"
 fi
@@ -23,12 +28,14 @@ dir="$(dirname "$f")"
 ext="${f##*.}"
 
 find_up() { # find_up <start-dir> <relative-path> -> prints path if found
-  local d="$1"
-  while [ "$d" != "/" ]; do
+  local d="$1" up
+  while :; do
     [ -e "$d/$2" ] && { printf '%s' "$d/$2"; return 0; }
-    d="$(dirname "$d")"
+    up="$(dirname "$d")"
+    # at the top dirname returns its input: "/" on Linux, but "C:" or "." with a Windows path; never loop
+    [ "$up" = "$d" ] && return 1
+    d="$up"
   done
-  return 1
 }
 
 case "$ext" in
