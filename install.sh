@@ -181,6 +181,22 @@ else
   printf '%s\n' "$PROFILE" > "$PROFILE_STATE_FILE"
 fi
 
+# Windows (Git Bash): los hooks necesitan jq y node, que ahí no vienen. Solo avisa con la línea de
+# winget; no instala. Un ejecutable bajo WindowsApps es un atajo de la Store, no cuenta (ADR 0080).
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    echo
+    echo "== windows: herramientas de los hooks =="
+    for dep in jq:jqlang.jq node:OpenJS.NodeJS.LTS; do
+      bin="$(command -v "${dep%%:*}" 2>/dev/null || true)"
+      case "$bin" in
+        "" | */WindowsApps/*) echo "missing: ${dep%%:*} (winget install --id ${dep#*:} -e)" ;;
+        *) echo "ok:      ${dep%%:*} ($bin)" ;;
+      esac
+    done
+    ;;
+esac
+
 # ---------------------------------------------------------------------------
 # link <target> <link_path> — create or repair a symlink, never deleting a
 # real file/dir (backs it up instead).
