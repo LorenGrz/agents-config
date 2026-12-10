@@ -9,6 +9,8 @@ pass=0; failn=0
 check() { if eval "$2"; then pass=$((pass + 1)); echo "ok   $1"; else failn=$((failn + 1)); echo "FAIL $1"; fi; }
 
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# En Git Bash, la ruta en forma C:/...: los .exe nativos (jq) convierten /tmp/... y la comparación no coincidiría.
+T="$(cd "$T" && { pwd -W 2>/dev/null || pwd; })"
 # Stub: same bytes -> sin-cambios; otherwise writes the .marcado/.completa files like the real one.
 cat > "$T/marcar" <<'EOF'
 #!/usr/bin/env bash
@@ -37,6 +39,10 @@ check "raw PNGs are not offered for upload" '[[ "$out" != *"before-cambia.png"* 
 seed "$T/rel/shots"
 out="$(ran "cd $T/rel && node pr-screenshots.mjs --path / --out shots" /nowhere)"
 check "relative --out after cd resolves against the cd" '[[ "$out" == *"$T/rel/shots/after-cambia.marcado.png"* ]]'
+
+seed "$T/con espacio"
+out="$(ran "node pr-screenshots.mjs --path / --out \"$T/con espacio\"")"
+check "quoted --out with a space is one path" '[[ "$out" == *"$T/con espacio/before-cambia.marcado.png"* ]]'
 
 seed "$T/pr-screenshots"
 out="$(ran "node ~/x/pr-screenshots.mjs --path /")"
