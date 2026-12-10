@@ -25,10 +25,10 @@ cwd="$(jq -r '.cwd // empty' <<<"$payload")"
 # Bash puro, sin python3 ni node: en Windows python3 suele ser el stub de la Store y node no entiende las
 # rutas de Git Bash (/c/..., /tmp/...). xargs separa como el shell, comillas incluidas (ADR 0080).
 toks=()
-if words="$(printf '%s' "$cmd" | xargs -n1 printf '%s\n' 2>/dev/null)"; then
+if words="$(printf '%s' "$cmd" | xargs printf '%s\n' 2>/dev/null)"; then
   mapfile -t toks <<<"$words"
 else
-  read -ra toks <<<"$cmd"  # comillas sin cerrar: separa por espacios, como hacía el fallback de shlex
+  read -ra toks -d "" <<<"$cmd"  # comillas sin cerrar: separa por espacios y saltos de línea, como el fallback de shlex
 fi
 base="${cwd:-$PWD}" out=""
 for ((i = 0; i < ${#toks[@]}; i++)); do

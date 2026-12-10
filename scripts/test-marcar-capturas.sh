@@ -44,6 +44,11 @@ seed "$T/con espacio"
 out="$(ran "node pr-screenshots.mjs --path / --out \"$T/con espacio\"")"
 check "quoted --out with a space is one path" '[[ "$out" == *"$T/con espacio/before-cambia.marcado.png"* ]]'
 
+seed "$T/multi/shots"
+out="$(ran "# don't forget
+cd $T/multi && node pr-screenshots.mjs --path / --out shots")"
+check "multi-line command with an unmatched quote still finds cd and --out" '[[ "$out" == *"$T/multi/shots/before-cambia.marcado.png"* ]]'
+
 seed "$T/pr-screenshots"
 out="$(ran "node ~/x/pr-screenshots.mjs --path /")"
 check "without --out uses pr-screenshots/ in the session cwd" '[[ "$out" == *"$T/pr-screenshots/before-cambia.marcado.png"* ]]'
