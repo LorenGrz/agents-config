@@ -58,10 +58,17 @@ echo "3. Automatización stack-sync"
 if "$ORCA" automations list 2>/dev/null | grep -q ' stack-sync '; then
   echo "  ya existe (orca automations show <id> para ver su workspace)"
 else
-  "$ORCA" repo list 2>/dev/null | grep -q " $REPO\$" || "$ORCA" repo add "$REPO" >/dev/null
-  "$ORCA" automations create --name stack-sync --provider claude --trigger '*/2 9-17 * * 1-5' \
-    --workspace "path:$REPO" --workspace-mode existing \
-    --precheck "$REPO/scripts/stack-sync.sh --precheck" --precheck-timeout 300 \
+  # En Windows, Orca es nativo: la ruta como la escribe git (C:/x) y el precheck por el bash de Git, porque el
+  # bash.exe del PATH de Windows es el de WSL (ADR 0080).
+  repo=$REPO precheck="$REPO/scripts/stack-sync.sh --precheck"
+  case "${OSTYPE:-}" in msys* | cygwin*)
+    repo=$(cd "$REPO" && pwd -W)
+    git_root=$(cygpath -m /); precheck="\"${git_root%/}/bin/bash.exe\" -l \"$repo/scripts/stack-sync.sh\" --precheck" ;;
+  esac
+  "$ORCA" repo list 2>/dev/null | grep -q " $repo\$" || "$ORCA" repo add "$repo" >/dev/null
+  "$ORCA" automations create --name stack-sync --provider claude --trigger '*/2 9-18 * * 1-5' \
+    --workspace "path:$repo" --workspace-mode existing \
+    --precheck "$precheck" --precheck-timeout 300 \
     --prompt 'No hagas nada y terminá: stack-sync corre entero en el precheck y abre sus propios agentes (ADR 0045 de agents-config). El precheck siempre sale con 1, así que esta sesión no debería arrancar nunca.' \
     >/dev/null && echo "  creada"
 fi

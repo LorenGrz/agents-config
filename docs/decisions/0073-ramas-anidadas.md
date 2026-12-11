@@ -23,6 +23,9 @@ rama sacada de otra no conflictúa después del merge de la de abajo.
   se retargetea el de arriba. `stack-sync` lo verifica con `gh pr list --base` y, si gh no contesta, no borra.
 - `stack-sync.sh` retargetea antes de pushear: cambiar la base solo no dispara el CI, y con el push primero el PR
   quedaba en la base sin CI.
+- `stack-sync.sh` no abre el agente de CI en rojo (ADR 0048) en un PR anidado (2026-12-11): ahí no hay CI que
+  valga, y hay checks que fallan a propósito mientras la base no es una rama fija (el «Camino dev → qa → main» de
+  CX). Lo arregla cuando el PR pasa a la base.
 - Va en `config/AGENTS.md` (Git), el hook `orquestar.sh` y `github-usage`; cada org lo repite en sus políticas.
 
 ## Consecuencias

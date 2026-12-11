@@ -17,7 +17,8 @@
 #      push, and answer each comment with what changed (ADR 0047, 0049, 0058). It never resolves threads nor edits
 #      the PR. Once per review or comment (by id); its tab stays open.
 #      A review or comment on a PR without a local worktree is notified once.
-#   6. a CI check failed on the PR head (and no conflict or review agent was opened for it in this run) -> open a
+#   6. a CI check failed on the PR head of a PR whose base is a fixed branch (never a nested one: ADR 0073), and no
+#      conflict or review agent was opened for it in this run -> open a
 #      Claude in that PR's worktree: read the failed logs, fix, run only what is related, push (ADR 0048). Once per
 #      (PR, head commit); its tab stays open.
 # Every agent (4-6) goes through launch_agent (ADR 0050): one agent per worktree at a time (a busy mark the agent
@@ -42,7 +43,7 @@
 #   STACK_SYNC_OWNER=<gh-owner>  STACK_SYNC_ROOTS=<dir>[:<dir>]  STACK_SYNC_TRUNK=dev  STACK_SYNC_ORCA=<orca cli>
 # Without an owner and roots it does nothing.
 # Env: STACK_SYNC_ROOTS, STACK_SYNC_OWNER, STACK_SYNC_TRUNK, STACK_SYNC_ORCA (default `orca`),
-#      STACK_SYNC_STATE (default ~/.local/state/stack-sync), STACK_SYNC_NOTIFY=0 to skip notify-send.
+#      STACK_SYNC_STATE (default ~/.local/state/stack-sync), STACK_SYNC_NOTIFY=0 to skip the notification (scripts/notify.sh).
 set -uo pipefail
 
 dry=0 precheck=0
@@ -57,9 +58,12 @@ trunk="${env_trunk:-${STACK_SYNC_TRUNK:-dev}}"
 orca="${env_orca:-${STACK_SYNC_ORCA:-orca}}"
 state="${STACK_SYNC_STATE:-$HOME/.local/state/stack-sync}"
 # the agents' only commit and push (ADR 0060), named by absolute path in every brief
-sgit="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/stack-sync-git.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sgit="$here/stack-sync-git.sh"
 # el mismo predicado que el hook de limpieza: el worktree no tiene nada que no esté en la base (ADR 0075)
-sin_nada_propio="$(cd "$(dirname "${BASH_SOURCE[0]}")/../config/hooks" && pwd)/worktree-sin-nada-propio.sh"
+sin_nada_propio="$(cd "$here/../config/hooks" && pwd)/worktree-sin-nada-propio.sh"
+# el aviso de escritorio (notify-send o un toast de Windows), también nombrado por ruta en los briefs
+notify="$here/notify.sh"
 SGIT_NOTE="Commit y push, **solo con \`$sgit\`**: el repo pide confirmación para \`git commit\` y \`git push\`, y esa
 pregunta frena esta pestaña sin nadie que la conteste. Ese comando solo commitea con \`-m\` (o \`--no-edit\` en un
 merge) y solo pushea a la rama de este PR. Si lo rechaza, no busques otra vía: escribilo en el reporte.
@@ -82,8 +86,17 @@ done_code=0; [ "$precheck" -eq 1 ] && done_code=1
 [ -n "$owner" ] && [ -n "$roots" ] || exit "$done_code"
 mkdir -p "$state/failed" "$state/specs" "$state/blocked" "$state/busy" "$state/attempts"
 log="$state/stack-sync.log"
-exec 9>"$state/lock"
-flock -n 9 || exit "$done_code" # another run is still going
+# Lock con mkdir (atómico en todo SO; Git Bash no trae flock). Uno de más de 10 min quedó de una corrida matada
+# (el precheck tiene 5 min de timeout y un kill se saltea el trap): se toma como colgado.
+# shortcut: el lock no es de una corrida en particular. Dos corridas que ven el mismo lock colgado a la vez pasan las
+# dos (find, rm y mkdir no son atómicos juntos), y una corrida a mano (sin el timeout del precheck) de más de 10 min
+# pierde el lock con la próxima programada. Con corridas cortas desde el precheck no pasa; si hace falta, lock con PID.
+lockdir="$state/lock.d"
+if ! mkdir "$lockdir" 2>/dev/null; then
+  [ -n "$(find "$lockdir" -maxdepth 0 -mmin +10 2>/dev/null)" ] && rm -rf "$lockdir"
+  mkdir "$lockdir" 2>/dev/null || exit "$done_code" # another run is still going
+fi
+trap 'rmdir "$lockdir" 2>/dev/null' EXIT
 
 summary=()
 say() { summary+=("$1"); printf '%s %s\n' "$(date '+%F %T')" "$1" >>"$log"; }
@@ -257,7 +270,7 @@ Motivo: $why. Hay que traer \`$ref\` a esta rama y da conflictos.
 $SGIT_NOTE
 
 Si abortaste, fallaron los checks o el push, escribí el motivo en una línea en \`$fail\`. Al terminar, avisá con
-\`notify-send "stack-sync: PR #$pr" "<resultado en una línea>"\` y dejá acá qué conflictos había, cómo los
+\`bash $notify "stack-sync: PR #$pr" "<resultado en una línea>"\` y dejá acá qué conflictos había, cómo los
 resolviste y, si corriste tests, su salida. Esta pestaña queda abierta para que Loren lo lea.
 EOF
   launch_agent "$slug" "$pr" "$path" "$spec"
@@ -323,7 +336,7 @@ $who dejó una review o un comentario en el PR (\`$rid\`). Leelo entero:
 $SGIT_NOTE
 
 Si no pudiste resolver algún punto o falló el push, escribí el motivo en una línea en \`$fail\`. Al terminar,
-avisá con \`notify-send "stack-sync: review en #$pr" "<resultado en una línea>"\`. Esta pestaña queda abierta.
+avisá con \`bash $notify "stack-sync: review en #$pr" "<resultado en una línea>"\`. Esta pestaña queda abierta.
 EOF
   launch_agent "$slug" "$pr" "$path" "$spec" review
   case $? in
@@ -374,7 +387,7 @@ Fallaron estos checks del CI sobre la punta del PR: $checks.
 $SGIT_NOTE
 
 Si no pudiste arreglarlo, escribí el motivo en una línea en \`$fail\`. Al terminar, avisá con
-\`notify-send "stack-sync: CI en #$pr" "<resultado en una línea>"\` y dejá acá la causa y el arreglo. Esta pestaña
+\`bash $notify "stack-sync: CI en #$pr" "<resultado en una línea>"\` y dejá acá la causa y el arreglo. Esta pestaña
 queda abierta.
 EOF
   launch_agent "$slug" "$pr" "$path" "$spec"
@@ -525,7 +538,9 @@ for slug in "${!slug_of[@]}"; do
       fix_review "$slug" "$pr" "$head" "$path" "$rid" "$who" "$base"; continue
     fi
     checks="$(failed_checks "$pr" "$json")"
-    [ -n "$checks" ] && fix_ci "$slug" "$pr" "$head" "$path" "$oid" "$checks" "$base"
+    # Un PR anidado no tiene CI que valga hasta que su base es dev (ADR 0073), y hay checks que fallan a propósito
+    # mientras la base no es una rama fija (el «Camino dev → qa → main» de CX): ningún agente de CI ahí.
+    [ -n "$checks" ] && fixed_branch "$base" && fix_ci "$slug" "$pr" "$head" "$path" "$oid" "$checks" "$base"
   done <<<"$rows"
   clean_merged "$slug" "$json"
 done
@@ -533,8 +548,8 @@ done
 [ "${#skips[@]}" -gt 0 ] && { [ -t 1 ] || [ "$dry" -eq 1 ]; } && printf '%s\n' "${skips[@]}"
 if [ "${#summary[@]}" -gt 0 ]; then
   printf '%s\n' "${summary[@]}"
-  if [ "$dry" -eq 0 ] && [ "${STACK_SYNC_NOTIFY:-1}" != 0 ] && command -v notify-send >/dev/null 2>&1; then
-    notify-send "stack-sync" "$(printf '%s\n' "${summary[@]}")" 2>/dev/null
+  if [ "$dry" -eq 0 ] && [ "${STACK_SYNC_NOTIFY:-1}" != 0 ]; then
+    bash "$notify" "stack-sync" "$(printf '%s\n' "${summary[@]}")"
   fi
 elif [ "$dry" -eq 1 ] && [ "${#skips[@]}" -eq 0 ]; then
   echo "stack-sync: nada que hacer"
