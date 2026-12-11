@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # UserPromptSubmit + PreToolUse(Edit|Write|MultiEdit): when the work looks costly to get
 # wrong (architecture, unknown-cause bugs, security, migrations, prod/IAM), remind the main
-# session to ask the one question Continuar / Plan S / Plan L before editing, and that in Plan L the
-# decision goes to the `reasoner` subagent (Opus, effort high; ADRs 0018, 0022). Guidance only
+# session to ask the one question Plan Matt / Continuar before editing, and that the
+# decision goes to the `reasoner` subagent (Opus, effort high; ADRs 0018, 0022, 0081). Guidance only
 # (additionalContext); never blocks, always exits 0.
 # Silent: inside subagents, in plan mode, and on task notifications.
 # The reasoner reminder is sent once per session (needs a session_id); the skill hint is not capped.
@@ -67,7 +67,7 @@ fi
 
 msg=""
 if [ -n "$reason" ]; then
-  msg="Razonamiento crítico (agents-config): $reason. Esto parece Plan L: antes de editar, hacé una sola pregunta con las opciones Continuar / Plan S / Plan L, siempre en ese orden (marcá la que recomendás con \"(Recomendado)\" sin moverla). En Plan L, la entrevista con \`mattpocock-skills:grilling\` es obligatoria antes del plan; en Plan S, sólo las preguntas críticas en una tanda. En Plan L, la decisión de fondo va al subagente \`reasoner\` (Opus, effort high) con el contexto y la pregunta concreta. Si ya hay un plan aprobado para esto, ignorá este aviso."
+  msg="Razonamiento crítico (agents-config): $reason. Esto parece Plan Matt: antes de editar, hacé una sola pregunta con las opciones Plan Matt / Continuar (la recomendada primero, con \"(Recomendado)\"). En Plan Matt, la entrevista con \`mattpocock-skills:grilling\` es obligatoria antes del plan, y la decisión de fondo va al subagente \`reasoner\` (Opus, effort high) con el contexto y la pregunta concreta. Si ya hay un plan aprobado para esto, ignorá este aviso."
 fi
 if [ -n "$hint" ]; then
   msg="${msg:+$msg }Skill del proyecto para esto: leé$hint antes de implementar."
