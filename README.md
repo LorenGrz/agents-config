@@ -44,32 +44,30 @@ claude plugin install agents-config@agents-config
 ## Cómo se trabaja
 
 Un cambio trivial (una línea o un typo) se hace directo. Cualquier otra tarea, aunque sea de un archivo, arranca con
-una pregunta con tres opciones, siempre en este orden (`lane-guard.sh` lo impone):
+una pregunta con dos opciones, la recomendada primero (`lane-guard.sh` lo impone; ADR 0081):
 
 | Lane | Qué es |
 |---|---|
 | Continuar | directo, sin plan |
-| Plan S | plan corto (archivos, cambio, check); sin entrevista, solo las preguntas críticas en un lote; subagentes solo si el trabajo los pide |
-| Plan L | entrevista de `mattpocock-skills:grilling`, spec y tickets con `to-spec` y `to-tickets` en `.scratch/` (local, sin versionar), un `worker` por ticket desbloqueado, un líder por repo o workspace cuando el trabajo cruza repos |
+| Plan Matt | entrevista de `mattpocock-skills:grilling`, después plan corto (archivos, cambio, check) resuelto con `ponytail:ponytail`; subagentes solo si el trabajo los pide |
 
-- **Orquestador**: la sesión principal. Planifica, escribe los briefs e integra; en Plan L no escribe código.
+- **Orquestador**: la sesión principal. Planifica, escribe los briefs e integra.
 - **Líder**: una sesión en cada repo que toca el trabajo, con las skills y restricciones de ese repo, o en la carpeta del workspace cuando las skills viven ahí (ese líder puede mandar un líder a cada repo hijo). Implementa, puede lanzar `worker` y `scout`, y commitea en la rama de la tarea; no lanza reviewer: la revisión la lanza el padre, en dos ejes (Standards y Spec). En un solo repo es el orquestador.
 - **`worker`** (Opus): implementa algo ya decidido, en segundo plano: test primero, después código y docs; escribe los tests sin correrlos (los corre el reviewer Standards con el CI) y no consulta al advisor (ADR 0061); commitea un commit por funcionalidad y no pushea (ADR 0068). Default para todo cambio no trivial. **`scout`**: solo lectura.
 - **`reasoner`**: decisiones caras de errar (arquitectura, bugs sin causa conocida, cambios difíciles de revertir).
 - **Reviewer**: dos agentes aparte (el subagente `reviewer`), en paralelo y sin editar, antes de cada PR y del merge que
-  cierra un Plan L: **Standards** (reglas del repo, smells y los checks del CI) y **Spec** (contra el ticket o la spec),
+  cierra un Plan Matt: **Standards** (reglas del repo, smells y los checks del CI) y **Spec** (contra el ticket o la spec),
   con los informes separados. Una re-revisión por eje; otro proveedor, solo a pedido (`review-handoff`).
 
 ```mermaid
 flowchart LR
   Q{"¿Trivial?"} -- sí --> D[Directo]
-  Q -- no --> P{"Continuar / Plan S / Plan L"} --> OQ{"Orquestar / Continuar"}
+  Q -- no --> P{"Plan Matt / Continuar"} --> OQ{"Orquestar / Continuar"}
   OQ -- Orquestar --> LO[un líder por rama, en su sesión y worktree] --> O
   P -- Continuar --> W[worker en su worktree]
-  P -- Plan S --> S[Plan corto]
-  P -- Plan L --> G[grilling, spec y tickets] --> WL[un líder por repo o workspace, con sus workers]
+  P -- Plan Matt --> S[grilling y plan corto con ponytail]
   W --> O[El worker commitea por funcionalidad; el orquestador revisa]
-  D & S & O & WL --> R["Revisión: Standards y Spec (en paralelo, o un reviewer en Plan S personal)"] --> M["PR o merge: lo que queda de la spec va a un ADR"]
+  D & S & O --> R["Revisión: Standards y Spec (en paralelo, o un reviewer en Plan Matt personal)"] --> M["PR o merge: lo que queda del plan va a un ADR"]
 ```
 
 | Harness | Líder | `worker` | Reviewer |

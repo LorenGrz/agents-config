@@ -35,8 +35,8 @@
 
 - Main session: <model / mode>
 - `worker` (implementation): <model>. `reasoner` (decisions): <model>. `scout` (lookups): <model>.
-- Lead (one per repo, or per workspace folder, when a Plan L spans repos): <model>.
-- `reviewer` (reviews the diff before every PR and before a Plan L merge): <model or role, e.g. the
+- Lead (one per repo, or per workspace folder, when the work spans repos): <model>.
+- `reviewer` (reviews the diff before every PR and before a Plan Matt merge): <model or role, e.g. the
   `reviewer` subagent>. Optional reviewers from another provider, only on request: <model, how it is reached>.
 
 ## Local tool paths

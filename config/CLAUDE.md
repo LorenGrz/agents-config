@@ -22,9 +22,9 @@ AGENTS.md index say which. Where skills overlap, one default per task:
 ## Workflow lanes
 
 - The lane question is one `AskUserQuestion`, ordered by recommendation (ADR 0069): the recommended
-  option first, then the rest from most to least fitting. Plan S/L call `EnterPlanMode`. Plan S loads `ponytail:ponytail` at the start and
-  starts subagents only when the work needs them. Plan L loads the `plan-l` skill; its leads, `worker` and `reasoner` work in the worktree of the task branch. A plan the user starts directly
-  ends with "Plan S/L because …".
+  option first, then the other. Plan Matt calls `EnterPlanMode`, loads `mattpocock-skills:grilling` for the
+  interview and `ponytail:ponytail` for the plan and the work, and starts subagents only when the work needs
+  them; they work in the worktree of the task branch. A plan the user starts directly ends with "Plan Matt because …".
 - `lane-guard.sh` checks that both lane questions offer every option and put the recommended one first (ADR 0069). Picking Orquestar makes the
   `orquestar.sh` hook inject the procedure: leads are separate sessions (Orca `worker-start`, T3 Code
   `t3_thread_launch`), never subagents of the main session, and their worktrees get their CLAUDE.md
@@ -53,7 +53,6 @@ Pick the agent by role; each role's model is in your profile ("Model routing").
 - A plan recommends the subagents (which, why) and asks. While executing an approved plan, delegating per
   these rules is a standing instruction (it overrides the default "don't spawn agents unless asked").
 - Independent subtasks: one message, in parallel. A `worker` gets its own worktree (`isolation: "worktree"`);
-  a lead's workers share its task worktree on disjoint files, except Plan L's per-ticket workers, each in
-  its own worktree from the task branch.
+  a lead's workers share its task worktree on disjoint files.
 
 Prefer `/clear` between unrelated tasks over `/compact`.

@@ -1,26 +1,26 @@
 ---
 name: review-handoff
-description: Use when a PR is about to be opened, a Plan L is about to be merged, or the user asks for a review of a diff by a separate agent or another model - builds two reviewer briefs (Standards and Spec), sends them in parallel (or both to one reviewer in Plan S on a personal repo) through the current harness (Claude Code, T3 Code or Orca) and runs the findings loop.
+description: Use when a PR is about to be opened, a Plan Matt is about to be merged, or the user asks for a review of a diff by a separate agent or another model - builds two reviewer briefs (Standards and Spec), sends them in parallel (or both to one reviewer in Plan Matt on a personal repo) through the current harness (Claude Code, T3 Code or Orca) and runs the findings loop.
 ---
 
 # review-handoff
 
 ## Objective
 
-Two separate reviewer agents (one in Plan S on a personal repo, see below) check the committed diff, one report per axis, before the PR is opened or the Plan L
+Two separate reviewer agents (one in Plan Matt on a personal repo, see below) check the committed diff, one report per axis, before the PR is opened or the Plan Matt
 is merged: **Standards** (the repo's documented rules and a smell baseline, and the CI checks run once) and
 **Spec** (the diff against the ticket or spec). They never edit, and neither is the session that wrote the
 code. The two reports stay apart: code can follow every rule and build the wrong thing, or the reverse.
 
 ## When to use
 
-- Before opening any PR, and before the merge that closes a Plan L when there is no PR.
+- Before opening any PR, and before the merge that closes a Plan Matt when there is no PR.
 - The user asks for a review of a diff, by the default reviewer or by another provider's model.
 - Started by the parent session, one pair per PR, in parallel (ADR 0048, 0052); back and front of one PR go
   to the same pair.
-- **Single reviewer** (ADR 0076): in Plan S on a repo that matches no organization, one reviewer gets one brief
+- **Single reviewer** (ADR 0076): in Plan Matt on a repo that matches no organization, one reviewer gets one brief
   with both axes (`Axis: Standards and Spec`, every "Standards only" and "Spec only" line kept, Standards
-  permissions), runs the checks once and still returns two separate reports. Its re-review is one run. Plan L and organization repos keep the pair.
+  permissions), runs the checks once and still returns two separate reports. Its re-review is one run. Organization repos keep the pair.
 
 ## Workflow
 

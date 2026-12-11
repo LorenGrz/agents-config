@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a committed diff on the axis or axes the brief names — Standards (the repo's documented rules, a baseline of code smells, and the CI checks run once) or Spec (the diff against the ticket or spec) — before a PR is opened or a Plan L is merged. Read-only. Use through the `review-handoff` skill, which writes its brief; never for implementing or deciding.
+description: Reviews a committed diff on the axis or axes the brief names — Standards (the repo's documented rules, a baseline of code smells, and the CI checks run once) or Spec (the diff against the ticket or spec) — before a PR is opened or a Plan Matt is merged. Read-only. Use through the `review-handoff` skill, which writes its brief; never for implementing or deciding.
 model: opus
 effort: high
 tools: Read, Grep, Glob, Bash
