@@ -7,7 +7,8 @@
 # 1. Tema: enlaza los hooks de Omarchy (theme-set y font-set), orca-omarchy-settings y las plantillas, genera el
 #    plugin local.omarchy-theme con el tema actual y lo instala en Orca.
 # 2. Skills de Orca: viven en skills/meta del repo (ADR 0057); este paso solo lo recuerda.
-# 3. stack-sync (ADR 0045): crea la automatización si no está, con este repo como workspace. Sus repos y su owner
+# 3. stack-sync (ADR 0045): crea la automatización si no está, con este repo como workspace; si ya está, le pone el
+#    horario (lunes a viernes de 9 a 18) y el precheck de este sistema. Sus repos y su owner
 #    salen de ~/.config/stack-sync/config, que no se commitea: sin ese archivo, stack-sync no hace nada.
 # 4. Preferencias y hook archive de cada repo (ADR 0065): scripts/orca-settings.py apply. Con Orca abierto se
 #    saltea y lo dice.
@@ -55,18 +56,22 @@ echo "2. Skills de Orca"
 echo "  en skills/meta del repo (ADR 0057): se actualizan a mano cuando Orca cambia sus stubs"
 
 echo "3. Automatización stack-sync"
-if "$ORCA" automations list 2>/dev/null | grep -q ' stack-sync '; then
-  echo "  ya existe (orca automations show <id> para ver su workspace)"
+# Lo mismo en las dos PC salvo el precheck: en Windows Orca es nativo, así que la ruta va como la escribe git (C:/x)
+# y el precheck por el bash de Git, porque el bash.exe del PATH de Windows es el de WSL (ADR 0080).
+repo=$REPO precheck="$REPO/scripts/stack-sync.sh --precheck"
+case "${OSTYPE:-}" in msys* | cygwin*)
+  repo=$(cd "$REPO" && pwd -W)
+  git_root=$(cygpath -m /); precheck="\"${git_root%/}/bin/bash.exe\" -l \"$repo/scripts/stack-sync.sh\" --precheck" ;;
+esac
+trigger='*/2 9-18 * * 1-5' # horario laboral de Loren: lunes a viernes de 9 a 18
+id=$("$ORCA" automations list 2>/dev/null | awk '$2 == "stack-sync" {print $1; exit}')
+if [ -n "$id" ]; then
+  # ya existe (por ejemplo, creada con otro horario): se lleva al horario y al precheck de este sistema
+  "$ORCA" automations edit "$id" --trigger "$trigger" --precheck "$precheck" --precheck-timeout 300 >/dev/null &&
+    echo "  ya existía: horario y precheck actualizados ($id)"
 else
-  # En Windows, Orca es nativo: la ruta como la escribe git (C:/x) y el precheck por el bash de Git, porque el
-  # bash.exe del PATH de Windows es el de WSL (ADR 0080).
-  repo=$REPO precheck="$REPO/scripts/stack-sync.sh --precheck"
-  case "${OSTYPE:-}" in msys* | cygwin*)
-    repo=$(cd "$REPO" && pwd -W)
-    git_root=$(cygpath -m /); precheck="\"${git_root%/}/bin/bash.exe\" -l \"$repo/scripts/stack-sync.sh\" --precheck" ;;
-  esac
   "$ORCA" repo list 2>/dev/null | grep -q " $repo\$" || "$ORCA" repo add --path "$repo" >/dev/null
-  "$ORCA" automations create --name stack-sync --provider claude --trigger '*/2 9-18 * * 1-5' \
+  "$ORCA" automations create --name stack-sync --provider claude --trigger "$trigger" \
     --workspace "path:$repo" --workspace-mode existing \
     --precheck "$precheck" --precheck-timeout 300 \
     --prompt 'No hagas nada y terminá: stack-sync corre entero en el precheck y abre sus propios agentes (ADR 0045 de agents-config). El precheck siempre sale con 1, así que esta sesión no debería arrancar nunca.' \
