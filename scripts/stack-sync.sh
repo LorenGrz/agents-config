@@ -17,7 +17,8 @@
 #      push, and answer each comment with what changed (ADR 0047, 0049, 0058). It never resolves threads nor edits
 #      the PR. Once per review or comment (by id); its tab stays open.
 #      A review or comment on a PR without a local worktree is notified once.
-#   6. a CI check failed on the PR head (and no conflict or review agent was opened for it in this run) -> open a
+#   6. a CI check failed on the PR head of a PR whose base is a fixed branch (never a nested one: ADR 0073), and no
+#      conflict or review agent was opened for it in this run -> open a
 #      Claude in that PR's worktree: read the failed logs, fix, run only what is related, push (ADR 0048). Once per
 #      (PR, head commit); its tab stays open.
 # Every agent (4-6) goes through launch_agent (ADR 0050): one agent per worktree at a time (a busy mark the agent
@@ -57,11 +58,12 @@ trunk="${env_trunk:-${STACK_SYNC_TRUNK:-dev}}"
 orca="${env_orca:-${STACK_SYNC_ORCA:-orca}}"
 state="${STACK_SYNC_STATE:-$HOME/.local/state/stack-sync}"
 # the agents' only commit and push (ADR 0060), named by absolute path in every brief
-sgit="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/stack-sync-git.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sgit="$here/stack-sync-git.sh"
 # el mismo predicado que el hook de limpieza: el worktree no tiene nada que no esté en la base (ADR 0075)
-sin_nada_propio="$(cd "$(dirname "${BASH_SOURCE[0]}")/../config/hooks" && pwd)/worktree-sin-nada-propio.sh"
+sin_nada_propio="$(cd "$here/../config/hooks" && pwd)/worktree-sin-nada-propio.sh"
 # el aviso de escritorio (notify-send o un toast de Windows), también nombrado por ruta en los briefs
-notify="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/notify.sh"
+notify="$here/notify.sh"
 SGIT_NOTE="Commit y push, **solo con \`$sgit\`**: el repo pide confirmación para \`git commit\` y \`git push\`, y esa
 pregunta frena esta pestaña sin nadie que la conteste. Ese comando solo commitea con \`-m\` (o \`--no-edit\` en un
 merge) y solo pushea a la rama de este PR. Si lo rechaza, no busques otra vía: escribilo en el reporte.
@@ -86,6 +88,8 @@ mkdir -p "$state/failed" "$state/specs" "$state/blocked" "$state/busy" "$state/a
 log="$state/stack-sync.log"
 # Lock con mkdir (atómico en todo SO; Git Bash no trae flock). Uno de más de 10 min quedó de una corrida matada
 # (el precheck tiene 5 min de timeout y un kill se saltea el trap): se toma como colgado.
+# shortcut: dos corridas que ven el mismo lock colgado en el mismo instante pueden pasar las dos (find, rm y mkdir no
+# son atómicos juntos); con una corrida cada 2 min no pasa. Si alguna vez se lanza en paralelo, lock con PID.
 lockdir="$state/lock.d"
 if ! mkdir "$lockdir" 2>/dev/null; then
   [ -n "$(find "$lockdir" -maxdepth 0 -mmin +10 2>/dev/null)" ] && rm -rf "$lockdir"

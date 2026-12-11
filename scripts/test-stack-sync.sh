@@ -297,6 +297,10 @@ mkdir "$W/state/lock.d"; calls=$(wc -l <"$W/gh/calls")
 check "a live lock: the run does nothing" 'bash "$SYNC" >/dev/null 2>&1; [ "$(tail -n +$((calls + 1)) "$W/gh/calls" | grep -c "pr list")" -eq 0 ] && [ -d "$W/state/lock.d" ]'
 touch -d '15 minutes ago' "$W/state/lock.d"
 check "a lock older than 10 min is stale: the run goes on and releases it" 'bash "$SYNC" >/dev/null 2>&1; tail -n +$((calls + 1)) "$W/gh/calls" | grep -q "pr list" && [ ! -e "$W/state/lock.d" ]'
+# el aviso (notify.sh): un notify-send falso registra título y texto; los briefs lo nombran por ruta
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s\\n" "$1" "$2" >>"$FAKE_GH/notify"\n' >"$W/bin/notify-send"; chmod +x "$W/bin/notify-send"
+check "notify.sh passes title and text to notify-send" 'bash "$HUB/scripts/notify.sh" "stack-sync" "dos palabras" && grep -qx "stack-sync|dos palabras" "$W/gh/notify"'
+check "the agents' briefs notify through notify.sh, not notify-send" 'grep -q "bash $HUB/scripts/notify.sh" "$W/state/specs/"*.md && ! grep -q "notify-send" "$W/state/specs/"*.md'
 check "never force-pushes or rebases" '! grep -qE -- "git -C [^ ]+ (rebase|push[^#]*--force)" "$SYNC"'
 check "dry-run changes nothing" 'before=$(git -C "$W/root/app-four" rev-parse HEAD); bash "$SYNC" --dry-run >/dev/null 2>&1; [ "$(git -C "$W/root/app-four" rev-parse HEAD)" = "$before" ]'
 
