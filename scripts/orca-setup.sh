@@ -65,7 +65,7 @@ else
     repo=$(cd "$REPO" && pwd -W)
     git_root=$(cygpath -m /); precheck="\"${git_root%/}/bin/bash.exe\" -l \"$repo/scripts/stack-sync.sh\" --precheck" ;;
   esac
-  "$ORCA" repo list 2>/dev/null | grep -q " $repo\$" || "$ORCA" repo add "$repo" >/dev/null
+  "$ORCA" repo list 2>/dev/null | grep -q " $repo\$" || "$ORCA" repo add --path "$repo" >/dev/null
   "$ORCA" automations create --name stack-sync --provider claude --trigger '*/2 9-18 * * 1-5' \
     --workspace "path:$repo" --workspace-mode existing \
     --precheck "$precheck" --precheck-timeout 300 \
