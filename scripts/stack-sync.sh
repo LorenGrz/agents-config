@@ -88,8 +88,9 @@ mkdir -p "$state/failed" "$state/specs" "$state/blocked" "$state/busy" "$state/a
 log="$state/stack-sync.log"
 # Lock con mkdir (atómico en todo SO; Git Bash no trae flock). Uno de más de 10 min quedó de una corrida matada
 # (el precheck tiene 5 min de timeout y un kill se saltea el trap): se toma como colgado.
-# shortcut: dos corridas que ven el mismo lock colgado en el mismo instante pueden pasar las dos (find, rm y mkdir no
-# son atómicos juntos); con una corrida cada 2 min no pasa. Si alguna vez se lanza en paralelo, lock con PID.
+# shortcut: el lock no es de una corrida en particular. Dos corridas que ven el mismo lock colgado a la vez pasan las
+# dos (find, rm y mkdir no son atómicos juntos), y una corrida a mano (sin el timeout del precheck) de más de 10 min
+# pierde el lock con la próxima programada. Con corridas cortas desde el precheck no pasa; si hace falta, lock con PID.
 lockdir="$state/lock.d"
 if ! mkdir "$lockdir" 2>/dev/null; then
   [ -n "$(find "$lockdir" -maxdepth 0 -mmin +10 2>/dev/null)" ] && rm -rf "$lockdir"
