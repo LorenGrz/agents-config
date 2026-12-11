@@ -35,6 +35,11 @@ del PATH.
   `/F`). Si no puede listar, contesta que hay algo corriendo. `runs_inside` contesta que sí, como en macOS.
 - `worktree-cleanup.sh` tiene 30 s de presupuesto en Windows (10 en el resto): cada consulta de procesos cuesta
   unos 2 s.
+- stack-sync (2026-12-11): el lock es un `mkdir` (Git Bash no trae `flock`; uno de más de 10 min es de una corrida
+  matada y se toma como colgado); el aviso de escritorio va por `scripts/notify.sh` (`notify-send`, o un toast con
+  `powershell.exe`); `orca-setup.sh` registra el repo con `pwd -W` y corre el precheck con el `bash.exe` de Git por
+  ruta completa, porque el del PATH de Windows es el de WSL. Su test pasa la carpeta temporal a `cygpath -m`, la
+  forma de las rutas de git, y corre en Git Bash.
 
 ## Consecuencias
 
@@ -44,6 +49,6 @@ del PATH.
   el cwd de otro proceso). Windows igual bloquea borrar una carpeta que es el cwd de un proceso, así que
   `git worktree remove` falla en vez de dejarla a medias.
 - En Windows nunca se borra una carpeta sobrante con solo caché (`runs_inside` siempre dice que sí): se reporta.
-- Los tests de `format-file`, `worktree-frenar` y `worktree-cleanup` corren también en Git Bash, con casos propios
+- Los tests de `format-file`, `worktree-frenar`, `worktree-cleanup` y `stack-sync` corren también en Git Bash, con casos propios
   de Windows. El resto de la suite todavía falla en Windows por el propio harness (symlinks, CRLF, `/proc`); el CI
   sigue en Linux.
