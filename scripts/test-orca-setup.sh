@@ -19,7 +19,11 @@ echo "orca \$*" >>"$T/log"
 [ "\$1 \$2" = "automations list" ] && cat "$T/lista" 2>/dev/null
 exit 0
 EOF
-for p in python3 py python; do printf '#!/usr/bin/env bash\necho "%s $*" >>"%s/log"\n' "$p" "$T" >"$T/bin/$p"; done
+# python: anota la llamada; con $T/falla, sale con 1 (como con Orca abierto)
+for p in python3 py python; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"%s/log"\n[ -e "%s/falla" ] && { echo "Orca está abierto"; exit 1; }\nexit 0\n' \
+    "$p" "$T" "$T" >"$T/bin/$p"
+done
 chmod +x "$T/bin/"*
 
 correr() { # correr <archivo de salida>
@@ -50,7 +54,12 @@ msys* | cygwin*)
   has "Windows: diff con py -3 en UTF-8" "py -3 -X utf8 -I $HUB/scripts/orca-settings.py diff" "$T/log1"
   has "Windows: solo los hooks" "py -3 -X utf8 -I $HUB/scripts/orca-settings.py hooks" "$T/log1"
   hasnt "Windows: nunca apply" "orca-settings.py apply" "$T/log1"
-  hasnt "Windows: nunca python3" "python3 " "$T/log1" ;;
+  hasnt "Windows: nunca python3" "python3 " "$T/log1"
+  touch "$T/falla"
+  correr "$T/out3"
+  rm "$T/falla"
+  has "Windows: el error de hooks sale sangrado" "  Orca está abierto" "$T/out3"
+  has "Windows: el aviso da el comando que anda" "con Orca cerrado: py -3 -X utf8 -I scripts/orca-settings.py hooks" "$T/out3" ;;
 *)
   has "Linux: apply con python3" "python3 -I $HUB/scripts/orca-settings.py apply" "$T/log1"
   hasnt "Linux: sin el modo hooks" "orca-settings.py hooks" "$T/log1" ;;
