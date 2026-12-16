@@ -2,6 +2,7 @@
 
 Estado: aceptado (2026-11-20). Ajusta 0045, 0047, 0048 y 0049.
 Ajustado por [0052](0052-flujo-de-matt-sin-superpowers.md): la revisión por PR es un par Standards y Spec, no un reviewer solo.
+Ajustado por [0083](0083-stack-sync-sin-tope.md): sin tope de intentos; la automatización corre solo en horario laboral.
 
 ## Contexto
 
