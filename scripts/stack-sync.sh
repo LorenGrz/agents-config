@@ -539,7 +539,7 @@ for slug in "${!slug_of[@]}"; do
     fi
     checks="$(failed_checks "$pr" "$json")"
     # Un PR anidado no tiene CI que valga hasta que su base es dev (ADR 0073), y hay checks que fallan a propósito
-    # mientras la base no es una rama fija (el «Camino dev → qa → main» de CX): ningún agente de CI ahí.
+    # mientras la base no es una rama fija (el «Camino dev → qa → main» de un producto de la organización): ningún agente de CI ahí.
     [ -n "$checks" ] && fixed_branch "$base" && fix_ci "$slug" "$pr" "$head" "$path" "$oid" "$checks" "$base"
   done <<<"$rows"
   clean_merged "$slug" "$json"
