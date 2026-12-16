@@ -11,7 +11,7 @@
 #    horario (lunes a viernes de 9 a 18) y el precheck de este sistema. Sus repos y su owner
 #    salen de ~/.config/stack-sync/config, que no se commitea: sin ese archivo, stack-sync no hace nada.
 # 4. Preferencias y hook archive de cada repo (ADR 0065): scripts/orca-settings.py apply. Con Orca abierto se
-#    saltea y lo dice.
+#    saltea y lo dice. En Windows muestra el diff de las preferencias y aplica solo los hooks (ADR 0080).
 # 5. retro-semanal (ADR 0082): crea la automatización si no está (viernes 17:00, hora de la PC); si ya está, le pone
 #    el horario y el prompt. Corre la skill retro-semanal en este repo.
 # Las cuentas de agentes, el login de GitHub y los repos de cada proyecto se cargan a mano en Orca.
@@ -20,8 +20,11 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 O=$REPO/config/orca
 ORCA=${ORCA_CLI:-$(command -v orca || echo "$HOME/.config/orca/linux-orca-cli-shim/orca")}
+# Windows (ADR 0080): python3 es el alias de la Microsoft Store; va py (o python), en modo UTF-8 por las tildes
+PY=python3
+case "${OSTYPE:-}" in msys* | cygwin*) if command -v py >/dev/null; then PY="py -3 -X utf8"; else PY="python -X utf8"; fi ;; esac
 
-if [ "${1:-}" = --export ]; then exec python3 -I "$REPO/scripts/orca-settings.py" export; fi
+if [ "${1:-}" = --export ]; then exec $PY -I "$REPO/scripts/orca-settings.py" export; fi
 [ $# -eq 0 ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 "$ORCA" status >/dev/null 2>&1 || { echo "Orca no responde: abrilo (orca open) y volvé a correr"; exit 1; }
 
@@ -83,7 +86,13 @@ fi
   echo "  falta ~/.config/stack-sync/config (STACK_SYNC_OWNER y STACK_SYNC_ROOTS): sin él no sincroniza nada"
 
 echo "4. Preferencias"
-python3 -I "$REPO/scripts/orca-settings.py" apply || echo "  aplicalas con Orca cerrado: scripts/orca-settings.py apply"
+case "${OSTYPE:-}" in
+msys* | cygwin*) # Windows: las preferencias exportadas en Linux (tema de Omarchy, fuentes) se muestran, no se aplican
+  $PY -I "$REPO/scripts/orca-settings.py" diff | sed "s/^/  /" || true
+  $PY -I "$REPO/scripts/orca-settings.py" hooks 2>&1 | sed "s/^/  /" ||
+    echo "  aplicá los hooks archive con Orca cerrado: $PY -I scripts/orca-settings.py hooks" ;;
+*) $PY -I "$REPO/scripts/orca-settings.py" apply || echo "  aplicalas con Orca cerrado: scripts/orca-settings.py apply" ;;
+esac
 
 echo "5. Automatización retro-semanal"
 # Igual en los dos sistemas salvo la ruta del repo, que sale del paso 3; cada PC arregla solo lo suyo (ADR 0082).

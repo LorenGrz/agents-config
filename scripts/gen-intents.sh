@@ -42,7 +42,7 @@ parse() {
     }' "$1"
 }
 
-rows="$(mktemp)"; trap 'rm -f "$rows" "$rows.json" "$rows.agents" "$rows.agents.new"' EXIT
+rows="$(mktemp)"; trap 'rm -f "$rows" "$rows.json" "$rows.agents" "$rows.agents.new" "$rows.agents.chk"' EXIT
 
 while IFS= read -r f; do
   parse "$f" "$(basename "$(dirname "$f")")" section
@@ -100,8 +100,12 @@ update_agents() { # prints the new AGENTS.md on stdout
 
 if [ "$CHECK" -eq 1 ]; then
   rc=0
-  cmp -s "$rows.json" "$OUT" || { echo "gen-intents: config/intents.json out of date" >&2; rc=1; }
-  update_agents | cmp -s - "$AGENTS" || { echo "gen-intents: config/AGENTS.md intents table out of date" >&2; rc=1; }
+  same() { cmp -s "$1" "$2"; }
+  # Windows (ADR 0080): el checkout tiene CRLF; se compara sin los CR
+  case "${OSTYPE:-}" in msys* | cygwin*) same() { cmp -s <(tr -d '\r' <"$1") <(tr -d '\r' <"$2"); } ;; esac
+  same "$rows.json" "$OUT" || { echo "gen-intents: config/intents.json out of date" >&2; rc=1; }
+  update_agents >"$rows.agents.chk" || : # si falla, el cmp de abajo lo marca "out of date", como antes
+  same "$rows.agents.chk" "$AGENTS" || { echo "gen-intents: config/AGENTS.md intents table out of date" >&2; rc=1; }
   [ "$rc" -eq 0 ] && echo "gen-intents: up to date"
   exit "$rc"
 fi
