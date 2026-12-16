@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # orca-setup.sh: deja Orca como en la otra PC, desde config/orca/ de este repo. Se puede correr más de una vez.
 #
-#   scripts/orca-setup.sh            tema de Omarchy, skills de Orca, automatización stack-sync y preferencias
+#   scripts/orca-setup.sh            tema de Omarchy, skills de Orca, stack-sync, preferencias y retro-semanal
 #   scripts/orca-setup.sh --export   guarda en config/orca/settings.json las preferencias de esta máquina
 #
 # 1. Tema: enlaza los hooks de Omarchy (theme-set y font-set), orca-omarchy-settings y las plantillas, genera el
@@ -12,6 +12,8 @@
 #    salen de ~/.config/stack-sync/config, que no se commitea: sin ese archivo, stack-sync no hace nada.
 # 4. Preferencias y hook archive de cada repo (ADR 0065): scripts/orca-settings.py apply. Con Orca abierto se
 #    saltea y lo dice.
+# 5. retro-semanal (ADR 0082): crea la automatización si no está (viernes 17:00, hora de la PC); si ya está, le pone
+#    el horario y el prompt. Corre la skill retro-semanal en este repo.
 # Las cuentas de agentes, el login de GitHub y los repos de cada proyecto se cargan a mano en Orca.
 set -euo pipefail
 
@@ -20,7 +22,7 @@ O=$REPO/config/orca
 ORCA=${ORCA_CLI:-$(command -v orca || echo "$HOME/.config/orca/linux-orca-cli-shim/orca")}
 
 if [ "${1:-}" = --export ]; then exec python3 -I "$REPO/scripts/orca-settings.py" export; fi
-[ $# -eq 0 ] || { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+[ $# -eq 0 ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 "$ORCA" status >/dev/null 2>&1 || { echo "Orca no responde: abrilo (orca open) y volvé a correr"; exit 1; }
 
 # enlazar <origen> <destino>: symlink al repo; un archivo distinto que ya estaba queda como .bak
@@ -82,3 +84,20 @@ fi
 
 echo "4. Preferencias"
 python3 -I "$REPO/scripts/orca-settings.py" apply || echo "  aplicalas con Orca cerrado: scripts/orca-settings.py apply"
+
+echo "5. Automatización retro-semanal"
+# Igual en los dos sistemas salvo la ruta del repo, que sale del paso 3; cada PC arregla solo lo suyo (ADR 0082).
+trigger='0 17 * * 5' # viernes 17:00
+prompt='Cargá la skill retro-semanal y seguila de punta a punta (ADR 0082 de agents-config).'
+id=$("$ORCA" automations list 2>/dev/null | awk '$2 == "retro-semanal" {print $1; exit}')
+if [ -n "$id" ]; then
+  "$ORCA" automations edit "$id" --trigger "$trigger" --prompt "$prompt" --missed-run-grace-minutes 600 >/dev/null &&
+    echo "  ya existía: horario y prompt actualizados ($id)"
+else
+  "$ORCA" repo list 2>/dev/null | grep -q " $repo\$" || "$ORCA" repo add --path "$repo" >/dev/null
+  "$ORCA" automations create --name retro-semanal --provider claude --trigger "$trigger" \
+    --workspace "path:$repo" --workspace-mode existing --prompt "$prompt" --missed-run-grace-minutes 600 \
+    >/dev/null && echo "  creada"
+fi
+[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/retro-semanal/repos" ] ||
+  echo "  sin ~/.config/retro-semanal/repos (<ruta> <rama base> por línea): la retro arregla solo este repo"
