@@ -57,6 +57,7 @@ del PATH.
   el cwd de otro proceso). Windows igual bloquea borrar una carpeta que es el cwd de un proceso, así que
   `git worktree remove` falla en vez de dejarla a medias.
 - En Windows nunca se borra una carpeta sobrante con solo caché (`runs_inside` siempre dice que sí): se reporta.
-- Los tests de `format-file`, `worktree-frenar`, `worktree-cleanup` y `stack-sync` corren también en Git Bash, con casos propios
+- Los tests de `format-file`, `worktree-frenar`, `worktree-cleanup`, `stack-sync`, `orca-setup`, `orca-settings` y
+  `gen-check-crlf` corren también en Git Bash, con casos propios
   de Windows. El resto de la suite todavía falla en Windows por el propio harness (symlinks, CRLF, `/proc`); el CI
   sigue en Linux.

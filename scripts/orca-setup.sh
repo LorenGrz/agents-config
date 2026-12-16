@@ -89,7 +89,8 @@ echo "4. Preferencias"
 case "${OSTYPE:-}" in
 msys* | cygwin*) # Windows: las preferencias exportadas en Linux (tema de Omarchy, fuentes) se muestran, no se aplican
   $PY -I "$REPO/scripts/orca-settings.py" diff | sed "s/^/  /" || true
-  $PY -I "$REPO/scripts/orca-settings.py" hooks || echo "  aplicá los hooks archive con Orca cerrado: scripts/orca-settings.py hooks" ;;
+  $PY -I "$REPO/scripts/orca-settings.py" hooks 2>&1 | sed "s/^/  /" ||
+    echo "  aplicá los hooks archive con Orca cerrado: $PY -I scripts/orca-settings.py hooks" ;;
 *) $PY -I "$REPO/scripts/orca-settings.py" apply || echo "  aplicalas con Orca cerrado: scripts/orca-settings.py apply" ;;
 esac
 

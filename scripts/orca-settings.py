@@ -130,12 +130,13 @@ elif modo in ('apply', 'diff', 'hooks'):
     cambios = [] if modo == 'hooks' else sorted(k for k in despues if antes.get(k) != despues[k])
     repos, hooks = con_archive(leer_repos(db))
     if modo == 'diff' or not (cambios or hooks):
-        print(f'{len(cambios)} preferencias cambiarían' + (': ' + ', '.join(cambios) if cambios else ''))
+        if modo != 'hooks':
+            print(f'{len(cambios)} preferencias cambiarían' + (': ' + ', '.join(cambios) if cambios else ''))
         print(f'{len(hooks)} repos sin hook archive' + (': ' + ', '.join(hooks) if hooks else ''))
         sys.exit(0)
     # Solo la base real la pisa un Orca abierto; una copia (ORCA_USER_DATA_PATH en otra carpeta) se escribe igual.
     if DATA == DATA_REAL and orca_abierto():
-        sys.exit('Orca está abierto: cerralo y volvé a correr orca-settings.py apply')
+        sys.exit(f'Orca está abierto: cerralo y volvé a correr orca-settings.py {modo}')
     c = sqlite3.connect(db)
     c.execute(f"vacuum into '{db}.agents-config-bak'") if not os.path.exists(f'{db}.agents-config-bak') else None
     with c:
