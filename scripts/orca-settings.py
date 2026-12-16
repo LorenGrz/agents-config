@@ -4,6 +4,7 @@
   orca-settings.py export   escribe config/orca/settings.json desde la base de esta máquina
   orca-settings.py apply    aplica config/orca/settings.json sobre la base (con Orca cerrado)
   orca-settings.py diff     muestra qué cambiaría apply
+  orca-settings.py hooks    como apply, pero solo el hook archive (lo que corre orca-setup.sh en Windows)
 
 apply también pone el hook `archive` de cada repo git de Orca, si está vacío (ADR 0065): antes de borrar un
 worktree, Orca corre worktree-frenar.sh y frena lo que siga corriendo adentro.
@@ -12,11 +13,14 @@ Orca guarda sus preferencias en profile-state.db (documento "settings", content_
 se escribe con Orca cerrado: abierto, pisa la base con lo que tiene en memoria. Se exporta con una lista de
 claves permitidas: cuentas, cookies, rutas de esta máquina, telemetría y semillas de atajos quedan afuera.
 """
-import hashlib, json, os, re, sqlite3, subprocess, sys, time
+import hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARCHIVO = os.path.join(REPO, 'config/orca/settings.json')
-DATA = os.environ.get('ORCA_USER_DATA_PATH', os.path.expanduser('~/.config/orca'))
+# Windows (ADR 0080): Orca nativo guarda su base en %APPDATA%/orca
+WIN = sys.platform == 'win32'
+DATA_REAL = os.path.join(os.environ.get('APPDATA', ''), 'orca') if WIN else os.path.expanduser('~/.config/orca')
+DATA = os.environ.get('ORCA_USER_DATA_PATH', DATA_REAL)
 
 PERMITIDAS = re.compile(r'^(theme|pluginAppTheme.*|editorTheme.*|pluginIconTheme|leftSidebar.*|uiLanguage.*|appIcon|appFontFamily'
     r'|editor(?!.*Path).*|richMarkdown.*|markdown.*|primarySelection.*|terminal(?!Windows|.*Cwd).*|claudeCodeTheme.*'
@@ -79,6 +83,14 @@ def nuevo(actual):
 
 # Hook `archive` de Orca, local de cada repo (no se commitea en el repo): frena lo que corre en el worktree.
 ARCHIVE = 'bash "$HOME/.claude/hooks/worktree-frenar.sh"'
+if WIN:  # el bash.exe del PATH de Windows es el de WSL: el de Git por ruta completa, como el precheck de stack-sync
+    # git.exe puede estar en cmd/, mingw64/bin o ucrt64/bin: se sube hasta la carpeta que tiene bin/bash.exe
+    _git = os.path.dirname(shutil.which('git') or 'C:/Program Files/Git/cmd/git.exe')
+    while os.path.dirname(_git) != _git and not os.path.exists(os.path.join(_git, 'bin', 'bash.exe')):
+        _git = os.path.dirname(_git)
+    _bash = os.path.join(_git, 'bin', 'bash.exe').replace('\\', '/')
+    _hook = os.path.expanduser('~/.claude/hooks/worktree-frenar.sh').replace('\\', '/')
+    ARCHIVE = f'"{_bash}" -l "{_hook}"'
 
 def con_archive(actual):
     """Los repos git sin hook archive, con el de este repo; devuelve (repos, rutas cambiadas)."""
@@ -103,23 +115,26 @@ def escribir(c, dominio, valor):
               (payload, hashlib.sha256(payload.encode()).hexdigest(), int(time.time() * 1000), dominio))
 
 def orca_abierto():
+    if WIN:  # sin pgrep: tasklist lista los Orca.exe
+        out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq Orca.exe', '/NH'], capture_output=True, text=True).stdout
+        return 'Orca.exe' in out
     return subprocess.run(['pgrep', '-f', r'orca-ide/orca-ide\.js'], capture_output=True).returncode == 0
 
 modo = sys.argv[1] if len(sys.argv) > 1 else '-h'
 if modo == 'export':
     exportar()
-elif modo in ('apply', 'diff'):
+elif modo in ('apply', 'diff', 'hooks'):
     db = base()
     actual = leer(db)
     antes, despues = json.loads(actual), nuevo(actual)
-    cambios = sorted(k for k in despues if antes.get(k) != despues[k])
+    cambios = [] if modo == 'hooks' else sorted(k for k in despues if antes.get(k) != despues[k])
     repos, hooks = con_archive(leer_repos(db))
     if modo == 'diff' or not (cambios or hooks):
         print(f'{len(cambios)} preferencias cambiarían' + (': ' + ', '.join(cambios) if cambios else ''))
         print(f'{len(hooks)} repos sin hook archive' + (': ' + ', '.join(hooks) if hooks else ''))
         sys.exit(0)
     # Solo la base real la pisa un Orca abierto; una copia (ORCA_USER_DATA_PATH en otra carpeta) se escribe igual.
-    if DATA == os.path.expanduser('~/.config/orca') and orca_abierto():
+    if DATA == DATA_REAL and orca_abierto():
         sys.exit('Orca está abierto: cerralo y volvé a correr orca-settings.py apply')
     c = sqlite3.connect(db)
     c.execute(f"vacuum into '{db}.agents-config-bak'") if not os.path.exists(f'{db}.agents-config-bak') else None
