@@ -22,8 +22,9 @@
 #      Claude in that PR's worktree: read the failed logs, fix, run only what is related, push (ADR 0048). Once per
 #      (PR, head commit); its tab stays open.
 # Every agent (4-6) goes through launch_agent (ADR 0050): one agent per worktree at a time (a busy mark the agent
-# removes when it ends, stale after 60 min; it holds the worktree and its PR branch), at most 2 automatic attempts per PR and day (then Loren is notified
-# once); conflicts and red CI run on Sonnet first and Opus second, review fixes always on Opus. Agents commit and
+# removes when it ends, stale after 60 min; it holds the worktree and its PR branch), no cap on attempts (ADR 0083:
+# the automation only runs in work hours); conflicts and red CI run on Sonnet the first time a PR gets one that day
+# and on Opus after that, review fixes always on Opus. Agents commit and
 # push only through stack-sync-git.sh (ADR 0060): a work repo's `ask` rules on `git commit`/`git push` would stop
 # them, and that command only works in a worktree with a live busy mark, to its PR branch, without force.
 # Then, for every merged PR of mine with a linked worktree: remove the worktree and delete the branch, local and
@@ -69,7 +70,7 @@ pregunta frena esta pestaña sin nadie que la conteste. Ese comando solo commite
 merge) y solo pushea a la rama de este PR. Si lo rechaza, no busques otra vía: escribilo en el reporte.
 \`git add\` en un comando y el commit solo en el suyo, sin \`cd\`, sin \`&& git log\` y sin heredoc."
 model1="${STACK_SYNC_MODEL1:-claude-sonnet-5-5}" model2="${STACK_SYNC_MODEL2:-claude-opus-5-5}"
-max_attempts="${STACK_SYNC_MAX_ATTEMPTS:-2}" busy_minutes="${STACK_SYNC_BUSY_MINUTES:-60}"
+busy_minutes="${STACK_SYNC_BUSY_MINUTES:-60}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
@@ -206,16 +207,13 @@ busy_mark() { printf '%s/busy/%s-%s' "$state" "${1//\//_}" "$2"; }
 # is_busy <slug> <pr>: an agent was launched there less than $busy_minutes ago and has not finished
 is_busy() { local m; m="$(busy_mark "$1" "$2")"; [ -e "$m" ] && [ -n "$(find "$m" -mmin "-$busy_minutes" 2>/dev/null)" ]; }
 
-# launch_agent <slug> <pr> <path> <spec> [kind]: 0 launched, 1 Orca failed, 2 skipped (busy or out of attempts)
+# launch_agent <slug> <pr> <path> <spec> [kind]: 0 launched, 1 Orca failed, 2 skipped (busy)
 launch_agent() {
   local slug="$1" pr="$2" path="$3" spec="$4" kind="${5:-}" counter n model effort lock branch
   is_busy "$slug" "$pr" && { note "#$pr ($slug): ya hay un agente en $path; espera"; return 2; }
   counter="$state/attempts/${slug//\//_}-$pr-$(date +%F)"
+  # the day's count only picks the model: no cap, the automation runs only in work hours (ADR 0083)
   n="$(wc -l <"$counter" 2>/dev/null || echo 0)"
-  if [ "$n" -ge "$max_attempts" ]; then
-    blocked "$slug" "$pr" "#$pr ($slug): ya hubo $n intentos automáticos hoy; lo que falta queda para vos"
-    return 2
-  fi
   model="$model1"; effort=""
   # una review puede tocar lógica de fondo: va siempre en Opus
   { [ "$n" -ge 1 ] || [ "$kind" = review ]; } && { model="$model2"; effort="high"; }
