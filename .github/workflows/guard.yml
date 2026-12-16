@@ -51,5 +51,6 @@ jobs:
           bash scripts/test-paste-preview-patch.sh
           bash scripts/test-format-file.sh
           bash scripts/test-orquestar.sh
+          bash scripts/test-retro-digest.sh
           bash skills/devops/project-init/scripts/test-manifest.sh
           bash skills/devops/project-init/scripts/test-docs-check.sh
