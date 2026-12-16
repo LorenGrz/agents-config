@@ -104,7 +104,7 @@ if [ "$CHECK" -eq 1 ]; then
   # Windows (ADR 0080): el checkout tiene CRLF; se compara sin los CR
   case "${OSTYPE:-}" in msys* | cygwin*) same() { cmp -s <(tr -d '\r' <"$1") <(tr -d '\r' <"$2"); } ;; esac
   same "$rows.json" "$OUT" || { echo "gen-intents: config/intents.json out of date" >&2; rc=1; }
-  update_agents >"$rows.agents.chk"
+  update_agents >"$rows.agents.chk" || : # si falla, el cmp de abajo lo marca "out of date", como antes
   same "$rows.agents.chk" "$AGENTS" || { echo "gen-intents: config/AGENTS.md intents table out of date" >&2; rc=1; }
   [ "$rc" -eq 0 ] && echo "gen-intents: up to date"
   exit "$rc"

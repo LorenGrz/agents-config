@@ -38,7 +38,7 @@ drift=0
 write_or_check() { # <path> <content>
   if [ "$CHECK" -eq 1 ]; then
     local actual new=$2
-    actual=$(cat "$1")
+    actual=$(cat "$1") || actual="" # un archivo que falta queda "out of date", como antes
     # Windows (ADR 0080): el checkout tiene CRLF; se compara sin los CR
     case "${OSTYPE:-}" in msys* | cygwin*) actual=${actual//$'\r'/} new=${new//$'\r'/} ;; esac
     [ "$actual" = "$new" ] || { echo "out of date: ${1#"$HUB"/} (run scripts/gen-plugin.sh)" >&2; drift=1; }
