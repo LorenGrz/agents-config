@@ -40,6 +40,14 @@ del PATH.
   `powershell.exe`); `orca-setup.sh` registra el repo con `pwd -W` y corre el precheck con el `bash.exe` de Git por
   ruta completa, porque el del PATH de Windows es el de WSL. Su test pasa la carpeta temporal a `cygpath -m`, la
   forma de las rutas de git, y corre en Git Bash.
+- orca-settings (2026-12-16): `orca-setup.sh` corre Python como `py -3 -X utf8` (`python3` es el alias de la
+  Microsoft Store, y sin modo UTF-8 `open()` lee en cp1252); `orca-settings.py` busca la base de Orca en
+  `%APPDATA%/orca`, ve un Orca abierto con `tasklist` y pone como hook `archive` el `bash.exe` de Git por ruta
+  completa, como el precheck. En Windows el paso 4 muestra el diff de las preferencias y aplica solo los hooks
+  (`orca-settings.py hooks`): las exportadas en Linux traen el tema de Omarchy y fuentes que Windows no tiene.
+- Generados (2026-12-16): `gen-plugin.sh --check` y `gen-intents.sh --check` comparan sin los CR, porque el
+  checkout de Windows tiene CRLF y fallaban sobre `master` limpio; con `core.hooksPath .githooks` (README) el
+  pre-commit los corre y frenaba todo commit.
 
 ## Consecuencias
 
