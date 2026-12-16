@@ -21,7 +21,7 @@ installing the same config repos on the other PC never breaks.
 
 - `node` (18 or newer) and `gh` logged in.
 - The config repos: this repo (agents-config, default branch `master`) plus the lines of
-  `~/.config/retro-semanal/repos`, one repo per line as `<path> <default branch>` (`#` comments allowed). That
+  `${XDG_CONFIG_HOME:-~/.config}/retro-semanal/repos`, one repo per line as `<path> <default branch>` (`#` comments allowed). That
   file is local and never committed: the repos it names stay out of this public repo. Without it, only this
   repo is in scope. A listed path that doesn't exist is skipped and named in the report.
 
@@ -67,7 +67,7 @@ Bash calls don't share variables: every command recomputes what it needs. The sy
      commands. Spec: each fix against its session evidence, and the isolation rule line by line. Fix the
      findings and ask for one re-review; a fix that still has an open finding is reverted (`git revert`) and
      moves to Propose.
-   - Public repo (`gh repo view --json visibility`): before pushing, `scripts/leak-guard.sh --all` and
+   - Public repo (`gh repo view --json visibility -q .visibility` run inside that repo's worktree): before pushing, `scripts/leak-guard.sh --all` and
      `scripts/leak-guard.sh --log origin/<default>..HEAD` from that repo must pass, and their output must not
      say "no blocklist configured". If either fails, don't push: the fixes move to Propose with the reason.
    - `git push -u origin <branch>` and `gh pr create --base <default> --title "fix(retro): <system> <date>" --body-file <file>`
