@@ -1,6 +1,6 @@
 # 0076 — Un solo reviewer en Plan S de un repo personal
 
-Estado: aceptado (2026-12-07). Ajusta 0048 y 0052.
+Estado: reemplazado por [0084](0084-flujo-continuar.md) (2026-12-20). Aceptado el 2026-12-07. Ajusta 0048 y 0052.
 
 ## Contexto
 
