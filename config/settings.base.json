@@ -145,7 +145,7 @@
         ]
       },
       {
-        "matcher": "AskUserQuestion|ExitPlanMode",
+        "matcher": "AskUserQuestion",
         "hooks": [
           {
             "type": "command",
@@ -254,7 +254,7 @@
     "codex@openai-codex": true,
     "claude-obsidian@agricidaniel-claude-obsidian": false,
     "andrej-karpathy-skills@karpathy-skills": true,
-    "ponytail@ponytail": true,
+    "ponytail@ponytail": false,
     "modern-web-guidance@googlechrome": true
   },
   "extraKnownMarketplaces": {
@@ -294,12 +294,6 @@
         "repo": "multica-ai/andrej-karpathy-skills"
       }
     },
-    "ponytail": {
-      "source": {
-        "source": "github",
-        "repo": "DietrichGebert/ponytail"
-      }
-    },
     "googlechrome": {
       "source": {
         "source": "github",
@@ -309,14 +303,7 @@
   },
   "theme": "dark",
   "env": {
-    "PONYTAIL_DEFAULT_MODE": "off",
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1"
   },
-  "pluginConfigs": {
-    "ponytail@ponytail": {
-      "options": {
-        "ledger": false
-      }
-    }
-  }
+  "advisorModel": "fable"
 }
