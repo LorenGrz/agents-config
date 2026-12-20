@@ -41,22 +41,21 @@ check "silent inside subagents" '[ -z "$out" ]'
 out="$(hook "$P2" '{"hook_event_name":"UserPromptSubmit","prompt":"nuevo bounded context"}')"
 check "no hint when the skill is not installed" '[ -z "$out" ]'
 out="$(hook "$P" '{"hook_event_name":"UserPromptSubmit","prompt":"necesito una migración de la base y un nuevo bounded context"}')"
-check "critical reasoning and skill hint combine" 'grep -q "reasoner" <<<"$out" && grep -q "new-bounded-context" <<<"$out"'
-check "reasoner reminder names the high-effort reasoner (ADR 0018)" 'grep -q "effort high" <<<"$out" && ! grep -q "Sonnet" <<<"$out"'
-check "reminder asks the one question Plan Matt / Continuar (ADR 0081)" 'grep -q "Plan Matt / Continuar" <<<"$out"'
+check "critical reasoning and skill hint combine" 'grep -q "Razonamiento crítico" <<<"$out" && grep -q "new-bounded-context" <<<"$out"'
+check "reminder recommends Encuesta and the advisor (ADR 0084)" 'grep -q "recomendá Encuesta" <<<"$out" && grep -q "advisor" <<<"$out"'
 
 # --- hook: once per session, plan mode, notifications
 crit='{"hook_event_name":"UserPromptSubmit","session_id":"sess1","prompt":"necesito una migración de la base"}'
 out1="$(hook "$P" "$crit")"; out2="$(hook "$P" "$crit")"
-check "reasoner reminder is sent once per session" 'grep -q "reasoner" <<<"$out1" && [ -z "$out2" ]'
+check "reasoner reminder is sent once per session" 'grep -q "Razonamiento crítico" <<<"$out1" && [ -z "$out2" ]'
 out="$(hook "$P" '{"hook_event_name":"UserPromptSubmit","session_id":"sess2","prompt":"hay una migración"}')"; out2="$(hook "$P" '{"hook_event_name":"PreToolUse","session_id":"sess2","tool_input":{"file_path":"/x/db/migrations/1.sql"}}')"
-check "the cap covers prompts and sensitive edits of the same session" 'grep -q "reasoner" <<<"$out" && [ -z "$out2" ]'
+check "the cap covers prompts and sensitive edits of the same session" 'grep -q "Razonamiento crítico" <<<"$out" && [ -z "$out2" ]'
 n="$crit"; out1="$(hook "$P" "${n/sess1/}")"; out2="$(hook "$P" "${n/sess1/}")"
-check "without a session id the reminder is not capped" 'grep -q "reasoner" <<<"$out1" && grep -q "reasoner" <<<"$out2"'
+check "without a session id the reminder is not capped" 'grep -q "Razonamiento crítico" <<<"$out1" && grep -q "Razonamiento crítico" <<<"$out2"'
 out="$(hook "$P" '{"hook_event_name":"UserPromptSubmit","session_id":"s3","permission_mode":"plan","prompt":"necesito una migración de la base"}')"
 check "plan mode: no reasoner reminder" '[ -z "$out" ]'
 out="$(hook "$P" '{"hook_event_name":"UserPromptSubmit","session_id":"s4","permission_mode":"plan","prompt":"migración y un nuevo bounded context"}')"
-check "plan mode keeps the skill hint" 'grep -q "new-bounded-context" <<<"$out" && ! grep -q "reasoner" <<<"$out"'
+check "plan mode keeps the skill hint" 'grep -q "new-bounded-context" <<<"$out" && ! grep -q "Razonamiento crítico" <<<"$out"'
 out="$(hook "$P" '{"hook_event_name":"UserPromptSubmit","session_id":"s5","prompt":"<task-notification><summary>la migración terminó</summary></task-notification>"}')"
 check "task notifications are ignored" '[ -z "$out" ]'
 
