@@ -1,6 +1,6 @@
 # 0081 — Plan Matt reemplaza a Plan S y Plan L
 
-Estado: aceptado (2026-12-11). Reemplaza las lanes de 0022, la entrevista solo en Plan L de 0031 y el Plan L de
+Estado: reemplazado por [0084](0084-flujo-continuar.md) (2026-12-20). Aceptado el 2026-12-11. Reemplaza las lanes de 0022, la entrevista solo en Plan L de 0031 y el Plan L de
 0052; ajusta 0025, 0040 y 0076.
 
 ## Contexto
