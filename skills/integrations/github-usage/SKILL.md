@@ -106,7 +106,7 @@ rule 7), and then the org's own git skill states the exception.
 
 #### Writes (explicit user request only)
 
-- Merge a PR, create a PR, `push_files`, delete anything (branches, files, repos), and `create_repository` only when the user explicitly asks for that action.
+- Merge a PR, create a PR, `push_files`, delete anything (branches, files, repos), and `create_repository` only when the user explicitly asks for that action. Exception: in a personal repo, the PR the push workflow opens is merged right away (step 6, ADR 0084).
 - Issues and comments: show the exact text and target, then get an OK.
 - Before creating a PR, look for `pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE` and structure the body with it.
 - For reviews with line comments: create a pending review, add comments, then submit.
