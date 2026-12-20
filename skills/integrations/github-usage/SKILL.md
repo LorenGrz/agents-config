@@ -40,29 +40,27 @@ some repos use `master`). Use that name wherever `<default>` appears.
 
 4. **Branch:** `git checkout -b <type>/<slug>` where `<type>` is `feat`, `refactor`, or `fix` and `<slug>` is a short kebab-case summary.
 
-5. **Verify the touched layer**, then **stage & commit.** Run the checks for what changed and fix failures before committing:
-   - frontend (React/TS): `pnpm lint` (must pass at `--max-warnings 0`) and `pnpm test run`
-   - backend (Kotlin/Spring): `./gradlew test`
-   - other stacks: the project's own lint + typecheck + unit tests
+5. **Run the CI locally, then commit.** Run the commands of the repo's `.github/workflows` once, with its
+   runtime and install command (without CI: the project's lint, typecheck and unit tests), and fix failures.
+   Then review `git status --short`; if unrelated changes are mixed in, ask before continuing. Otherwise
+   `git add <files>` then `git commit -m "<subject>"` (message format: `conventional-commit-generator`).
 
-   Then review `git status --short`; if unrelated changes are mixed in, ask before continuing. Otherwise `git add .` then `git commit -m "<subject>"` (message format: `conventional-commit-generator`).
-
-6. **Push the branch:** `git push -u origin <type>/<slug>`.
-
-7. **Merge & clean up** (`--no-ff` keeps each feature visible as its own merge in the tree):
+6. **Push, PR and merge, without asking** (ADR 0084: personal repos only; a review only if the user asked):
    ```
-   git checkout <default>
-   git merge --no-ff <type>/<slug> -m "Merge <type>/<slug>"
-   git push origin <default>
-   git branch -d <type>/<slug>
-   git push origin --delete <type>/<slug>
+   git push -u origin <type>/<slug>
+   gh pr create --base <default> --fill
+   gh pr merge --merge --delete-branch
+   git checkout <default> && git pull --ff-only
    ```
-   Never delete a branch (remote above all) while an open PR targets it: GitHub closes that PR and it can't be
-   reopened. Check `gh pr list --base <type>/<slug> --state open` first; if one shows, retarget it (ADR 0073).
+   Merge commit, never squash (nested branches, ADR 0073). Never delete a branch while an open PR targets it:
+   GitHub closes that PR. Check `gh pr list --base <type>/<slug> --state open` first; if one shows, retarget
+   it. A merge GitHub refuses (branch protection, required checks) is reported, not forced.
+
+7. **No GitHub remote:** merge locally instead (`git checkout <default>`, `git merge --no-ff <type>/<slug>
+   -m "Merge <type>/<slug>"`, `git push origin <default>` when there is a remote, `git branch -d <type>/<slug>`).
 
 8. **Update project context after merging into `<default>`/`main`/`master`.** If the merged changes alter stack, architecture, modules, env vars, deploy/infra, commands, or known issues, update the project's `AGENTS.md` (and `CLAUDE.md` only if it holds Claude-specific content) to match the code, refresh `.agents/CONTEXT.md` per `repository-context-maintainer`, commit it as `docs: update AGENTS.md after <branch> merge`, and push it in the same session. Skip only when nothing documented changed, and say so.
 
-If the repo has branch protection or a PR-based flow, stop after step 6 and open a PR with `gh pr create` instead of merging locally. Before `gh pr create`, the committed diff is reviewed through the `review-handoff` skill; the PR opens only after its findings loop.
 
 ## Rules
 
@@ -82,8 +80,8 @@ rule 7), and then the org's own git skill states the exception.
   that PR's branch instead (`AGENTS.md` Git, ADR 0073); never on an old working branch or someone else's PR.
 - **Ask before every push or PR**, even when the plan already mentions it. A slash command the user invokes
   for that run (e.g. a ship command) counts as asking.
-- **PR flow.** Before `gh pr create`, the committed diff is reviewed through the `review-handoff` skill; the
-  PR opens only after its findings loop. With the user's OK, the PR opens against the org's base branch with
+- **PR flow.** Before `gh pr create`, the committed diff is reviewed by one reviewer through the
+  `review-handoff` skill; the PR opens only after its findings loop. With the user's OK, the PR opens against the org's base branch with
   the agreed explanation. Opening it moves each ticket to the project's review/test status without asking
   (reported in one line). The short closing comment on each ticket (cause and change as explained in the PR,
   one or two lines, plus the PR link) is shown first and posted only with the user's OK on that text.
@@ -170,6 +168,6 @@ Loren's open PRs are kept mergeable without asking (ADR 0032, 0041, 0043-0045); 
 - intent: new branch — `nueva rama|cre[aá] una rama|new branch|start a branch` → `git fetch && git checkout -b <type>/<scope>-<topic> origin/<base>` (never commit on the base branch)
 - intent: commit — `(hac[eé]|hacer|hag[aá]) (un )?commit|commite[aá]|commit (my|the) changes|commit this` → `Conventional Commit on a task branch, after git status and verification (see Workflow)`
 - intent: push — `sub[ií] los cambios|push[eé]a|(hac[eé]|hacer) (un )?push|push (my|the) changes|git push` → `git push -u origin <branch>` (ask the user first when the repo matches an organization)
-- intent: open PR — `abr[ií] (un )?pr|cre[aá] (un )?pr|open (a )?pr|create (a )?pull request` → `review the committed diff with review-handoff, then gh pr create --base <base>` (show the text and ask first)
+- intent: open PR — `abr[ií] (un )?pr|cre[aá] (un )?pr|open (a )?pr|create (a )?pull request` → `gh pr create --base <base>` (personal repo: after the local CI, then merge, without asking; organization repo: review with review-handoff, show the text and ask first)
 - intent: issues and PRs — `\bissues?\b|\bpr #?[0-9]+|pull request #?[0-9]+|revis[aá] (el|la) pr|review (the )?pr|list(a|ar)? (los )?prs` → `gh with a local checkout; the claude.ai GitHub connector without one`
 - intent: clean up worktrees — `limpi[aá] (los )?worktrees|borr[aá] (los )?worktrees|clean ?up worktrees` → `bash ~/.claude/hooks/worktree-cleanup.sh --cwd <dir>` (add `--dry-run` to list first; deletes the clean worktrees whose PR is merged or whose branch was pushed in a --no-ff merge, ADR 0030, 0053)

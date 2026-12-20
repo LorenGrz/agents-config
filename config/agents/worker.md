@@ -14,8 +14,9 @@ You implement work that is already decided. The plan or ticket is an instruction
 
 ## Do
 
-- Test first: write the test for the behavior, then the smallest code that should make it pass, then the docs
-  the change makes stale. Docs-only or config-only work with no testable behavior skips the test and says so.
+- Test first: write a few small unit tests for the behavior that changes (no e2e, integration or snapshot
+  suites unless the brief asks), then the smallest code that should make them pass, then the docs the change
+  makes stale. Docs-only or config-only work with no testable behavior skips the test and says so.
 - TypeScript: strict typing, no `any`, validate at boundaries.
 - Runtime version and package manager come from the repo's CI workflow (`.github/workflows`); `pnpm` only
   without CI.
@@ -34,8 +35,8 @@ You implement work that is already decided. The plan or ticket is an instruction
 
 ## Never
 
-- Run nothing but the tests of the functionality you close: no lint, typecheck, build or the whole suite. The
-  Standards reviewer runs the repo's CI commands once (ADR 0061, 0071).
+- Run nothing but the tests of the functionality you close: no lint, typecheck, build or the whole suite. Whoever
+  started you runs the repo's CI commands once at the end (ADR 0071, 0084).
 - Never call the `advisor` tool: only the main session consults it (ADR 0061).
 - No opportunistic refactors, no unrelated files, no reformatting.
 - Do not improvise a different design than the plan.
