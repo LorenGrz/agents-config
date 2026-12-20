@@ -88,25 +88,14 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
 
 ### Issue tracker
 
-Matt Pocock's skills (`to-spec`, `to-tickets`, `implement-spec`, `wayfinder`, `code-review`) use local
-markdown in `.scratch/`, ignored by git globally and never committed. The team's tracker (GitHub issues,
-Jira) is separate: those skills never write to it.
-
-- One directory per topic: `.scratch/<topic>/`. The spec is `spec.md` (written only by `to-spec`; an
-  approved plan-mode plan goes to `plan.md`); tickets are one file each, `issues/NN-<slug>.md`, numbered
-  from `01`.
-- Near the top of each ticket: a `Status:` line (`needs-triage`, `needs-info`, `ready-for-agent`,
-  `ready-for-human`, `wontfix`; `claimed` and `resolved` while it is worked) and a `Blocked by: NN, NN`
-  line. A ticket is unblocked when every ticket it lists is `resolved`.
-- "Publish to the issue tracker" means create the file; "fetch the ticket" means read it. Comments go at
-  the bottom under `## Comments`.
-- `wayfinder` keeps its map in `.scratch/<effort>/map.md`, with child tickets in `issues/` as above.
-- Full format: `issue-tracker-local.md` of `setup-matt-pocock-skills` in the plugin.
+Local markdown in `.scratch/<topic>/` (ignored by git globally, never committed; the team's tracker is
+separate): `spec.md`, `plan.md`, tickets in `issues/NN-<slug>.md`. Full format: `issue-tracker-local.md` of
+`setup-matt-pocock-skills` in the plugin.
 
 ### Triage labels
 
-The canonical roles are the label strings themselves (`needs-triage`, `needs-info`, `ready-for-agent`,
-`ready-for-human`, `wontfix`), written in the ticket's `Status:` line.
+The label strings themselves (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
+`wontfix`), in the ticket's `Status:` line (`triage-labels.md` of the same skill).
 
 ## Organizations (work repos)
 
