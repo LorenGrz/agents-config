@@ -66,11 +66,13 @@ out="$(run "$R-feat-here/")"
 check "deletes the merged worktree whose head matches" '[ ! -d "$R-feat-ok" ] && ! has_branch "$R" feat-ok'
 check "reports it as SessionStart additionalContext" 'jq -e ".hookSpecificOutput.hookEventName == \"SessionStart\" and (.hookSpecificOutput.additionalContext | test(\"borré .*repo-a-feat-ok \\\\(rama feat-ok, PR #11 mergeado\\\\)\"))" <<<"$out" >/dev/null'
 check "does not touch a worktree with uncommitted changes" '[ -d "$R-feat-dirty" ] && has_branch "$R" feat-dirty'
+check "reports the merged worktree it kept for changes, with the files" 'jq -r ".hookSpecificOutput.additionalContext" <<<"$out" | grep -q "no borré .*feat-dirty (rama feat-dirty, PR #12 mergeado): tiene cambios sin commitear (new.txt)"'
 check "does not touch a worktree whose head differs from the PR head" '[ -d "$R-feat-ahead" ] && has_branch "$R" feat-ahead'
 check "does not touch a worktree without a merged PR" '[ -d "$R-feat-open" ] && has_branch "$R" feat-open'
 check "does not touch the worktree that holds the cwd" '[ -d "$R-feat-here" ] && has_branch "$R" feat-here'
 check "does not touch the main worktree" '[ -d "$R/.git" ] && has_branch "$R" main'
-check "reports only what it deleted" '[ "$(jq -r ".hookSpecificOutput.additionalContext" <<<"$out" | wc -l)" = 1 ]'
+check "reports only what it deleted, plus the merged one it kept" '[ "$(jq -r ".hookSpecificOutput.additionalContext" <<<"$out" | grep -c "cleanup: borré")" = 1 ] && [ "$(jq -r ".hookSpecificOutput.additionalContext" <<<"$out" | wc -l)" = 2 ]'
+git -C "$R" worktree remove --force "$R-feat-dirty"
 check "nothing to delete prints nothing" '[ -z "$(run "$R-feat-here")" ]'
 
 # --- dry run and manual mode
@@ -127,7 +129,8 @@ check "local: keeps a fresh worktree after the base moved on" '[ -d "$L-feat-sta
 check "local: keeps a merged worktree with uncommitted changes" '[ -d "$L-feat-ldirty" ] && has_branch "$L" feat-ldirty'
 check "local: keeps the merged worktree that holds the cwd" '[ -d "$L-feat-lhere" ] && has_branch "$L" feat-lhere'
 check "local: keeps a worktree merged only into the local base" '[ -d "$L-feat-unpushed" ] && has_branch "$L" feat-unpushed'
-check "local: reports only what it deleted" '[ "$(jq -r ".hookSpecificOutput.additionalContext" <<<"$out" | wc -l)" = 1 ]'
+check "local: reports only what it deleted" '[ "$(jq -r ".hookSpecificOutput.additionalContext" <<<"$out" | grep -c "cleanup: borré")" = 1 ]'
+check "local: reports the merged worktree it kept for changes" 'jq -r ".hookSpecificOutput.additionalContext" <<<"$out" | grep -q "no borré .*feat-ldirty (rama feat-ldirty, mergeada en origin/main): tiene cambios sin commitear (new.txt)"'
 git -C "$L" update-ref -d refs/remotes/origin/HEAD; push_main "$L"
 run "$L" >/dev/null
 check "local: without origin/HEAD it falls back to origin/main" '[ ! -d "$L-feat-unpushed" ]'
@@ -169,6 +172,13 @@ out="$(bash "$HOOK" --cwd "$R")"
 check "a leftover folder with only caches but a live process inside: kept and reported" '[ -d "$R-run" ] && grep -q "no borré .*repo-a-run (solo caché): tiene procesos" <<<"$out"'
 kill $busy 2>/dev/null; wait $busy 2>/dev/null
 rm -rf "$R-keep" "$R-run"; git -C "$R" worktree remove "$R-verif-old"; git -C "$R" worktree remove "$R-verif-new"; echo '{}' >"$FAKE_ORCA_LIST"
+
+# --- a worktree whose folder lost its .git stays "prunable": pruned, and the empty folder deleted
+mkwt "$R" feat-lost; rm -f "$R-feat-lost/.git"
+out="$(bash "$HOOK" --cwd "$R" --dry-run)"
+check "prunable: --dry-run only says it would prune" 'git -C "$R" worktree list --porcelain | grep -q "^prunable" && [ -d "$R-feat-lost" ] && grep -q "correría git worktree prune" <<<"$out"'
+out="$(bash "$HOOK" --cwd "$R")"
+check "prunable: pruned and its empty folder deleted" '! git -C "$R" worktree list --porcelain | grep -q "^prunable" && [ ! -e "$R-feat-lost" ] && grep -q "borré .*feat-lost (carpeta vacía" <<<"$out"'
 
 # --- orphan branches: no worktree, no commits outside the base, no origin/<b>, reflog untouched for 24 h (ADR 0079)
 O="$W/r3/repo-o"; mkrepo "$O"
