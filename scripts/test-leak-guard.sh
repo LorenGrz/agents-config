@@ -115,6 +115,10 @@ printf 'refs/tags/vtag %s refs/tags/vtag %s\n' "$tsha" "$zero" | (cd "$R" && .gi
 check "pre-push blocks an annotated tag whose message has the term" '[ $rc -ne 0 ]'
 printf 'refs/heads/main %s refs/heads/main %s\n' "$sha" "$(git -C "$R" rev-parse HEAD~3)" | (cd "$R" && .githooks/pre-push origin url >/dev/null 2>&1); rc=$?
 check "pre-push blocks a range whose history has the term" '[ $rc -ne 0 ]'
+git -C "$R" update-ref refs/remotes/origin/main "$sha"
+printf 'refs/heads/main %s refs/heads/main %s\n' "$sha" "$(git -C "$R" rev-parse HEAD~3)" | (cd "$R" && .githooks/pre-push origin url >/dev/null 2>&1); rc=$?
+check "pre-push skips history already on a remote (a branch that merged master)" '[ $rc -eq 0 ]'
+git -C "$R" update-ref -d refs/remotes/origin/main
 
 guard --log "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef..HEAD" >/dev/null; rc=$?
 check "--log with an unknown range fails instead of passing" '[ $rc -eq 2 ]'
