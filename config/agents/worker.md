@@ -36,7 +36,7 @@ You implement work that is already decided. The plan or ticket is an instruction
 ## Never
 
 - Run nothing but the tests of the functionality you close: no lint, typecheck, build or the whole suite. Whoever
-  started you runs the repo's CI commands once at the end (ADR 0071, 0084).
+  started you runs lint, typecheck and the tests of the touched modules once at the end (ADR 0071, 0084).
 - Never call the `advisor` tool: only the main session consults it (ADR 0061).
 - No opportunistic refactors, no unrelated files, no reformatting.
 - Do not improvise a different design than the plan.

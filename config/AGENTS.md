@@ -69,13 +69,13 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
   (`worker`, `scout`, `reviewer`); a `scout` for an open lookup stays allowed. A worker (and a lead) commits
   atomically, closes each functionality with a commit after running only its tests, and never pushes (ADR 0071).
 - **Tests and closing** (ADR 0084): write few, small unit tests for the behavior that changed; no e2e,
-  integration or snapshot suites unless asked. Then run the repo's CI commands locally once
-  (`.github/workflows`, its runtime and install command). Green: in a personal repo (no organization), push,
-  open the PR and merge it right away (`gh pr merge --merge`), without asking. In an organization repo its
-  policy decides push and PR.
+  integration or snapshot suites unless asked. Then run locally, once, the CI's lint and
+  typecheck and only the tests of the modules the change touches, never the whole suite: that is the remote CI's
+  job. Green: in a personal repo (no organization), push, open the PR and merge it when its CI is green
+  (`gh pr merge --merge`), without asking. In an organization repo its policy decides push and PR.
 - **Review** (`review-handoff`): in a personal repo, only when the user asks. In an organization repo, one
-  reviewer agent checks the diff against the repo's rules and the ticket, and runs the CI commands, before the
-  PR opens; the main session fixes small findings and asks for one re-review; what is still open goes to the
+  reviewer agent checks the diff against the repo's rules and the ticket, and runs those same local checks, before
+  the PR opens; the main session fixes small findings and asks for one re-review; what is still open goes to the
   user. Another provider's model reviews only when the user asks for it.
 - **An agent started from a brief** (lead, worker, scout, reviewer) executes it without the lane question.
   Only a lead may start agents of its own: `worker` and `scout`, and a workspace lead also the leads of its

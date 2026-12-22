@@ -12,7 +12,7 @@ AGENTS.md index say which. Where skills overlap, one default per task:
 
 - TDD and integrations (ADR 0016): the `AGENTS.md` Shortcuts skills (Confluence: `jira-usage`; cross-model
   review: `codex-review`). Anything that sends, schedules, creates, merges, shares or deletes is shown and
-  approved first, except push, PR and merge in a personal repo after a green local CI (ADR 0084).
+  approved first, except push, PR and merge in a personal repo after a green CI (ADR 0084).
 - Unknown-cause bugs start with `mattpocock-skills:diagnosing-bugs` (`debug-assistant` only for a pasted
   stack trace). TypeScript review `code-review-safety`. New repo `project-init`; new company `org-creator`.
 - Any git or GitHub action goes through `github-usage` first.

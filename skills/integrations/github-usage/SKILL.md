@@ -40,8 +40,9 @@ some repos use `master`). Use that name wherever `<default>` appears.
 
 4. **Branch:** `git checkout -b <type>/<slug>` where `<type>` is `feat`, `refactor`, or `fix` and `<slug>` is a short kebab-case summary.
 
-5. **Run the CI locally, then commit.** Run the commands of the repo's `.github/workflows` once, with its
-   runtime and install command (without CI: the project's lint, typecheck and unit tests), and fix failures.
+5. **Check what you touched, then commit.** Run once the lint and typecheck of the repo's `.github/workflows`, with
+   its runtime and install command, and only the tests of the modules the change touches; fix failures. The whole
+   suite is the remote CI's job (a repo without CI: the same local checks).
    Then review `git status --short`; if unrelated changes are mixed in, ask before continuing. Otherwise
    `git add <files>` then `git commit -m "<subject>"` (message format: `conventional-commit-generator`).
 
@@ -49,6 +50,7 @@ some repos use `master`). Use that name wherever `<default>` appears.
    ```
    git push -u origin <type>/<slug>
    gh pr create --base <default> --fill
+   gh pr checks --watch          # in the background; merge only when green (skip without CI)
    gh pr merge --merge --delete-branch
    git checkout <default> && git pull --ff-only
    ```
@@ -168,6 +170,6 @@ Loren's open PRs are kept mergeable without asking (ADR 0032, 0041, 0043-0045); 
 - intent: new branch — `nueva rama|cre[aá] una rama|new branch|start a branch` → `git fetch && git checkout -b <type>/<scope>-<topic> origin/<base>` (never commit on the base branch)
 - intent: commit — `(hac[eé]|hacer|hag[aá]) (un )?commit|commite[aá]|commit (my|the) changes|commit this` → `Conventional Commit on a task branch, after git status and verification (see Workflow)`
 - intent: push — `sub[ií] los cambios|push[eé]a|(hac[eé]|hacer) (un )?push|push (my|the) changes|git push` → `git push -u origin <branch>` (ask the user first when the repo matches an organization)
-- intent: open PR — `abr[ií] (un )?pr|cre[aá] (un )?pr|open (a )?pr|create (a )?pull request` → `gh pr create --base <base>` (personal repo: after the local CI, then merge, without asking; organization repo: review with review-handoff, show the text and ask first)
+- intent: open PR — `abr[ií] (un )?pr|cre[aá] (un )?pr|open (a )?pr|create (a )?pull request` → `gh pr create --base <base>` (personal repo: after the local checks, then merge when its CI is green, without asking; organization repo: review with review-handoff, show the text and ask first)
 - intent: issues and PRs — `\bissues?\b|\bpr #?[0-9]+|pull request #?[0-9]+|revis[aá] (el|la) pr|review (the )?pr|list(a|ar)? (los )?prs` → `gh with a local checkout; the claude.ai GitHub connector without one`
 - intent: clean up worktrees — `limpi[aá] (los )?worktrees|borr[aá] (los )?worktrees|clean ?up worktrees` → `bash ~/.claude/hooks/worktree-cleanup.sh --cwd <dir>` (add `--dry-run` to list first; deletes the clean worktrees whose PR is merged or whose branch was pushed in a --no-ff merge, ADR 0030, 0053)
