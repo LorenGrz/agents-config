@@ -9,19 +9,22 @@
 set -uo pipefail
 
 input="$(cat 2>/dev/null || true)"
-jqr() { jq -r "$@" <<<"$input" 2>/dev/null; }
+# Git Bash: jq is a bash shim that runs jq.exe -b (ADR 0080); calling jq.exe -b directly saves one bash per call.
+case "${OSTYPE:-}" in msys* | cygwin*) command -v jq.exe >/dev/null 2>&1 && jq() { jq.exe -b "$@"; } ;; esac
+# Every field in one jq run: this hook runs before every Bash call, and on Windows each process costs ~0.1 s.
+IFS=$'\x1f' read -r -d '' agent event cwd sid tool cmd prompt < <(jq -j '[.agent_type, .hook_event_name, .cwd,
+  .session_id, .tool_name, .tool_input.command, .prompt] | map(. // "" | tostring) | join("\u001f"), "\u0000"' \
+  <<<"$input" 2>/dev/null)
 
-[ -z "$(jqr '.agent_type // empty')" ] || exit 0  # already inside worker/scout/reasoner
+[ -z "$agent" ] || exit 0  # already inside worker/scout/reasoner
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 HUB="$(cd "$HERE/../.." && pwd)"
 TABLE="$HERE/../intents.json"
 [ -f "$TABLE" ] || exit 0
 
-event="$(jqr '.hook_event_name // empty')"
-cwd="$(jqr '.cwd // empty')"
 [ -n "$cwd" ] && [ -d "$cwd" ] || cwd="$PWD"
-sid="$(jqr '.session_id // "nosession"' | tr -c 'A-Za-z0-9_\n-' '_')"
+sid="${sid:-nosession}"; sid="${sid//[^A-Za-z0-9_-]/_}"
 seen_dir="${XDG_RUNTIME_DIR:-/tmp}/agents-intents/${sid:-nosession}"
 
 # Base branch of the repo at $cwd: project-init flow (scripts/gh-flow.sh) -> AGENTS.md rule ->
@@ -59,6 +62,17 @@ resolve_org() {
   bash "$HUB/scripts/orgs.sh" detect "$remote" 2>/dev/null | head -n 1
 }
 
+# load_org: sets org (and org_known) from resolve_org, cached per session and folder: resolve_org runs git, find
+# and orgs.sh, and the Bash hints ask for it on every call.
+load_org() {
+  local f="$seen_dir/org-of-${cwd//[^A-Za-z0-9]/_}"
+  org_known=1
+  if [ -f "$f" ]; then org=""; read -r org <"$f" || true; return 0; fi
+  org="$(resolve_org)"
+  mkdir -p "$seen_dir" 2>/dev/null && printf '%s\n' "$org" >"$f" 2>/dev/null
+  return 0
+}
+
 # org_skill <skill>: inside an organization repo, the org's replacement (org.json `replaces`, commands
 # starting with "/" ignored) when the org ships it; otherwise the skill itself. Any failure -> unchanged.
 # A replacement in the org.json `shared` folder that is a Claude Code plugin is named <plugin>:<skill>
@@ -88,7 +102,7 @@ org_skill() {
 matches=""
 case "$event" in
   UserPromptSubmit)
-    prompt="$(jqr '.prompt // empty' | tr '[:upper:]' '[:lower:]')"
+    prompt="$(tr '[:upper:]' '[:lower:]' <<<"$prompt")"
     [ -n "$prompt" ] || exit 0
     # Background-task notifications reach this hook as prompts; their text is not a user phrase.
     # Heuristic: Claude Code documents no field that tells them apart.
@@ -100,11 +114,10 @@ case "$event" in
     what=""
     ;;
   PreToolUse)
-    tool="$(jqr '.tool_name // empty')"
-    case "$tool" in
+        case "$tool" in
       Bash)
-        what="$(jqr '.tool_input.command // empty' | head -n 1 | cut -c1-80)"
-        matches="$(jq -r --arg c "$(jqr '.tool_input.command // empty')" '
+        what="${cmd%%$'\n'*}"; what="${what:0:80}"
+        matches="$(jq -r --arg c "$cmd" '
           ($c | gsub("\\s*(&&|;|\\|\\|)\\s*"; "\n") | split("\n") | map(sub("^\\s+"; ""))) as $segs
           | .skills[] | . as $s
           | select(any(.bash[]?; . as $r | any($segs[]; . as $seg | try ($seg | test($r)) catch false)))
@@ -128,7 +141,7 @@ esac
 # Once per session per id; checked only when some org ships the file.
 orgmsg=""
 if [ "$event" = PreToolUse ] && [ "$tool" = Bash ] && compgen -G "$HUB/organizations/*/intents.json" >/dev/null; then
-  [ -n "$org_known" ] || { org_known=1; org="$(resolve_org)"; }
+  [ -n "$org_known" ] || load_org
   OT="$HUB/organizations/$org/intents.json"
   if [ -n "$org" ] && [ -f "$OT" ]; then
     while IFS=$'\t' read -r id hint; do
@@ -137,7 +150,7 @@ if [ "$event" = PreToolUse ] && [ "$tool" = Bash ] && compgen -G "$HUB/organizat
       mkdir -p "$seen_dir" 2>/dev/null && : >"$seen_dir/org-$id" 2>/dev/null
       orgmsg="${orgmsg:+$orgmsg
 }Tool ($org): $hint"
-    done < <(jq -r --arg c "$(jqr '.tool_input.command // empty')" '
+    done < <(jq -r --arg c "$cmd" '
       ($c | gsub("\\s*(&&|;|\\|\\|)\\s*"; "\n") | split("\n") | map(sub("^\\s+"; ""))) as $segs
       | .bash[]? | . as $h
       | select(any($segs[]; . as $seg | try ($seg | test($h.re)) catch false))
@@ -153,7 +166,7 @@ while IFS=$'\t' read -r skill label cmd; do
   [ -n "$skill" ] || continue
   [ ! -e "$seen_dir/$skill" ] || continue  # once per session per skill
   mkdir -p "$seen_dir" 2>/dev/null && : >"$seen_dir/$skill" 2>/dev/null
-  [ -n "$org_known" ] || { org_known=1; org="$(resolve_org)"; }
+  [ -n "$org_known" ] || load_org
   hub_skill="$skill"; skill="$(org_skill "$hub_skill")"
   note=""; [ "$skill" = "$hub_skill" ] || note=" (organization skill, its rules win over the hub's \`$hub_skill\`)"
   if [ -n "$label" ]; then
