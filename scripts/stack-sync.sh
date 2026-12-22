@@ -14,8 +14,9 @@
 #   5. someone else left a review that asks for changes or comments, or a plain PR comment (not me, not a bot; the
 #      newest of them by date), and no conflict agent is open for it -> open a Claude in that PR's
 #      worktree with a brief: apply each point as new commits, keep line endings, bring the base before pushing,
-#      push, and answer each comment with what changed (ADR 0047, 0049, 0058). It never resolves threads nor edits
-#      the PR. Once per review or comment (by id); its tab stays open.
+#      push, and answer each comment with what changed (ADR 0047, 0049, 0058). It edits the PR description when the
+#      review asks for it, screenshots included, and never resolves threads. Once per review or comment (by id); its
+#      tab stays open.
 #      A review or comment on a PR without a local worktree is notified once.
 #   6. a CI check failed on the PR head of a PR whose base is a fixed branch (never a nested one: ADR 0073), and no
 #      conflict or review agent was opened for it in this run -> open a
@@ -27,6 +28,7 @@
 # and on Opus after that, review fixes always on Opus. Agents commit and
 # push only through stack-sync-git.sh (ADR 0060): a work repo's `ask` rules on `git commit`/`git push` would stop
 # them, and that command only works in a worktree with a live busy mark, to its PR branch, without force.
+# What depends on Loren is asked with a notice and AskUserQuestion (ask_note), never left in a PR comment.
 # Then, for every merged PR of mine with a linked worktree: remove the worktree and delete the branch, local and
 # remote, when the worktree is clean, its HEAD is the merged head and no open PR is stacked on it.
 # A clean worktree that is only behind the PR head is fast-forwarded first.
@@ -69,6 +71,18 @@ SGIT_NOTE="Commit y push, **solo con \`$sgit\`**: el repo pide confirmación par
 pregunta frena esta pestaña sin nadie que la conteste. Ese comando solo commitea con \`-m\` (o \`--no-edit\` en un
 merge) y solo pushea a la rama de este PR. Si lo rechaza, no busques otra vía: escribilo en el reporte.
 \`git add\` en un comando y el commit solo en el suyo, sin \`cd\`, sin \`&& git log\` y sin heredoc."
+# ask_note <pr> <lock>: lo que depende de Loren se le pregunta (Orca avisa con agentNeedsInput), no se deja en un
+# comentario ni en la pestaña (ADR 0047, ajuste del 2026-12-22). El touch: la marca vence mientras espera la respuesta.
+ask_note() {
+  cat <<EOF
+**Lo que depende de Loren se le pregunta.** Primero terminá y pusheá todo lo demás. Si queda una decisión, una
+confirmación o algo que no pudiste hacer:
+- \`bash $notify "Te toca: PR #$1" "<qué necesitás, en una línea>"\` y enseguida \`AskUserQuestion\`, con el PR, qué
+  falta y las opciones (la recomendada primero). Orca le avisa que esta pestaña espera respuesta.
+- Mientras espera, no borres la marca de ocupado. Con la respuesta, \`touch $2\` y resolvelo.
+- Nunca escribas en el PR que algo «lo hace Loren» o que «queda pendiente».
+EOF
+}
 model1="${STACK_SYNC_MODEL1:-claude-sonnet-5-5}" model2="${STACK_SYNC_MODEL2:-claude-opus-5-5}"
 busy_minutes="${STACK_SYNC_BUSY_MINUTES:-60}"
 while [ $# -gt 0 ]; do
@@ -267,6 +281,8 @@ Motivo: $why. Hay que traer \`$ref\` a esta rama y da conflictos.
 
 $SGIT_NOTE
 
+$(ask_note "$pr" "$(busy_mark "$slug" "$pr")")
+
 Si abortaste, fallaron los checks o el push, escribí el motivo en una línea en \`$fail\`. Al terminar, avisá con
 \`bash $notify "stack-sync: PR #$pr" "<resultado en una línea>"\` y dejá acá qué conflictos había, cómo los
 resolviste y, si corriste tests, su salida. Esta pestaña queda abierta para que Loren lo lea.
@@ -315,8 +331,11 @@ $who dejó una review o un comentario en el PR (\`$rid\`). Leelo entero:
 1. \`git fetch origin\`. Por cada punto pedido, el cambio más chico que lo resuelva, como commits nuevos en esta
    rama: \`git add\` y \`$sgit commit -m "<mensaje>"\` (Conventional Commits en español, con la clave del ticket si
    el PR la tiene; sin atribución).
-2. Si un punto pide una decisión de producto o no está claro, no lo adivines: dejalo sin tocar y anotalo.
-3. Si un punto pide cambiar el título o la descripción del PR, no lo edites: dejá el texto nuevo acá.
+2. Si un punto pide una decisión de producto, cambiar el título o no está claro, no lo adivines: preguntaselo a
+   Loren al final (abajo).
+3. Si un punto pide cambiar la descripción del PR, cambiala: \`gh pr view $pr --repo $slug --json body --jq .body\` a un
+   archivo, solo lo pedido, \`gh pr edit $pr --repo $slug --body-file <archivo>\` y releela. Si pide capturas, sacalas,
+   miralas y subilas con la skill de git del repo o de la org, sin reemplazar los servidores que Loren tenga levantados.
 4. **Fines de línea**: cada archivo conserva los suyos (CRLF o LF). Antes de commitear,
    \`diff <(git diff --numstat HEAD) <(git diff --numstat --ignore-cr-at-eol HEAD)\` no tiene que mostrar nada;
    si muestra un archivo, devolvele sus fines de línea originales.
@@ -329,9 +348,12 @@ $who dejó una review o un comentario en el PR (\`$rid\`). Leelo entero:
    - En una línea del código: \`gh api repos/$slug/pulls/$pr/comments/<id>/replies -f body="…"\`.
    - El cuerpo de la review o un comentario suelto del PR: \`gh pr comment $pr --repo $slug --body "…"\`, punto por
      punto.
-9. No resuelvas los hilos, no edites el PR y no toques Jira ni Slack.
+   - Solo lo que ya está hecho. Un punto que espera a Loren se contesta después de su respuesta.
+9. No resuelvas los hilos, no cambies el título, la base ni el estado del PR, y no toques Jira ni Slack.
 
 $SGIT_NOTE
+
+$(ask_note "$pr" "$(busy_mark "$slug" "$pr")")
 
 Si no pudiste resolver algún punto o falló el push, escribí el motivo en una línea en \`$fail\`. Al terminar,
 avisá con \`bash $notify "stack-sync: review en #$pr" "<resultado en una línea>"\`. Esta pestaña queda abierta.
@@ -383,6 +405,8 @@ Fallaron estos checks del CI sobre la punta del PR: $checks.
    toques Jira o Slack.
 
 $SGIT_NOTE
+
+$(ask_note "$pr" "$(busy_mark "$slug" "$pr")")
 
 Si no pudiste arreglarlo, escribí el motivo en una línea en \`$fail\`. Al terminar, avisá con
 \`bash $notify "stack-sync: CI en #$pr" "<resultado en una línea>"\` y dejá acá la causa y el arreglo. Esta pestaña

@@ -225,6 +225,8 @@ check "merged thirteen with only pnpm's untracked files: worktree and branch rem
 check "merged fourteen with another untracked file: kept, and the log names the file" '[ -f "$W/root/app-fourteen/notas.txt" ] && grep -q "#14.*lo frena: notas.txt" <<<"$out"'
 check "review by someone else: a Claude opened in fifteen's worktree" 'grep -q "worktree path:$W/root/app-fifteen" "$L" && grep -q "#15.*review de ana" <<<"$out"'
 check "the review brief keeps line endings, brings dev before pushing and answers each comment" 'f="$W/state/specs/org_app-15-review.md"; grep -q "ignore-cr-at-eol" "$f" && grep -q "merge --no-edit origin/dev" "$f" && grep -q "comments/<id>/replies" "$f" && grep -q "No resuelvas los hilos" "$f"'
+check "the review brief edits the description when asked, with screenshots" 'f="$W/state/specs/org_app-15-review.md"; grep -q "gh pr edit 15 --repo org/app --body-file" "$f" && grep -q "Si pide capturas, sacalas" "$f" && ! grep -q "no edites el PR" "$f"'
+check "every brief asks Loren with a notice, and keeps its own busy mark alive" 'for s in 5:5 15-review:15 18-ci:18; do f="$W/state/specs/org_app-${s%:*}.md"; n="${s#*:}"; grep -q "notify.sh \"Te toca: PR #$n\"" "$f" && grep -q "AskUserQuestion" "$f" && grep -q "touch $W/state/busy/org_app-$n\`" "$f" || ! break; done'
 check "only my own review: no agent for sixteen" '! grep -q "app-sixteen" "$L"'
 check "the open-PR list asks gh for the comments" 'grep -q -- "--author .*--json [^ ]*comments" "$W/gh/calls"'
 check "PR comment by someone else: a Claude opened in twentytwo's worktree" 'grep -q "worktree path:$W/root/app-twentytwo" "$L" && grep -q "#22.*review de ana" <<<"$out" && [ -e "$W/state/review-org_app-22-C22" ]'

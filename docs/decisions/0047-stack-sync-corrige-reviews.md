@@ -22,6 +22,12 @@ que el precheck con ETag de 0045 ya la detecta sin consultas de más.
   de título o descripción lo deja escrito) y no toca Jira ni Slack. Deja punto por punto qué cambió y qué no.
 - Valen las mismas condiciones que para mergear: un worktree con cambios sin commitear o fuera de la punta del
   PR se saltea, y la review se toma cuando quede limpio. Un PR con review y sin worktree local se avisa una vez.
+- Ajuste del 2026-12-22, pedido por Loren: en dos PR el agente contestó que las capturas y un texto de la descripción
+  los hacía Loren, y no se enteró.
+  - Si la review pide cambiar la descripción o sumar capturas, el agente lo hace. El título sigue sin tocarse.
+  - Lo que depende de Loren se le pregunta con `AskUserQuestion`, después de un aviso «Te toca: PR #N»; Orca marca la
+    pestaña como en espera. Vale para los tres agentes (review, conflictos y CI).
+  - En el PR no se escribe que algo «lo hace Loren»: ese punto se contesta con la respuesta ya aplicada.
 
 ## Consecuencias
 
