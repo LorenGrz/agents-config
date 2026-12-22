@@ -41,7 +41,7 @@ the code. The two reports stay apart: code can follow every rule and build the w
    Worktree to review (absolute path): <...>
    Work only there (cd into it, or git -C); never in the checkout you were started in.
    Range: <base>..<branch>
-   Review skill to follow: <path>. Checks to run, once: <the repo's CI commands>
+   Review skill to follow: <path>. Checks to run, once: <the CI's lint and typecheck, and only the tests of the touched modules>
    An empty closing commit (`test(<scope>): <functionality> lista`) is ADR 0071's tested close of
    that functionality, part of the flow and not a finding.
    Screenshots: <absolute paths of the previews, or none>. Read each once. Compare every changed

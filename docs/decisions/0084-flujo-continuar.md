@@ -34,10 +34,14 @@ repos personales, push, PR y merge sin preguntar.
   (Standards y Spec, dos reportes) que corre el CI; se va el par en paralelo.
 - `lane-guard.sh` revisa solo `AskUserQuestion` (Continuar y Encuesta, o Continuar y Orquestar, con la
   recomendada primero) y niega las lanes viejas; ya no revisa `ExitPlanMode`.
+- **Ajuste del 2026-12-22**, pedido por Loren: en local no se corre la suite completa. Se corren una vez el lint y el
+  typecheck del CI y solo los tests de los módulos tocados; la suite entera la corre el CI remoto, y en un repo personal
+  se mergea cuando ese CI está en verde. En Windows cada proceso cuesta unos 160 ms y las suites en bash abren miles: cuatro
+  suites de este repo no terminaron en 280 s corriendo a la vez.
 
 ## Consecuencias
 
 - Menos contexto y menos agentes por tarea; el control de calidad en repos personales es el CI (local y remoto),
   no un reviewer.
-- Un merge enseguida puede dejar `master` rojo si el CI remoto difiere del local: se arregla con otro PR.
+- Un PR espera al CI remoto antes del merge, sin ocupar la máquina de Loren.
 - Las instalaciones existentes apagan ponytail al re-correr `install.sh` (la base gana en la clave).

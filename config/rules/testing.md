@@ -22,6 +22,7 @@ paths:
 - Do not weaken assertions or skip cases to make a suite pass.
 - Match the project's existing framework and file layout; never switch package managers.
 
-Before the push, run the repo's CI commands locally once (`.github/workflows`), not the suite after each step.
+Before the push, run once the CI's lint and typecheck and only the tests of the modules the change touches. The whole
+suite runs in the remote CI, not locally (ADR 0084).
 
 To generate a test file, use `unit-test-generator`. To run a suite and fix failures, `execute-test-suite`.
