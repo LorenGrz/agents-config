@@ -23,7 +23,7 @@ en `~/.claude/` y `~/.codex/`, combinados con tu perfil (`<repo>` es donde clona
 
 `install.sh` además mergea `settings.base.json` en `~/.claude/settings.json` (siempre con backup antes):
 
-- `statusLine`, `model` y `effortLevel`: gana la base. `modelSettings`: merge profundo, la base gana en las
+- `statusLine`, `model`, `effortLevel` y `advisorModel`: gana la base. `modelSettings`: merge profundo, la base gana en las
   claves que define.
 - `hooks`: quedan las entradas de la base y, después de ellas en su evento, las que ya tenías y no corren un
   hook del hub (las de otra herramienta, como Orca). Una entrada es del hub si un comando suyo corre un script
@@ -32,8 +32,7 @@ en `~/.claude/` y `~/.codex/`, combinados con tu perfil (`<repo>` es donde clona
 - `theme`: el de la base solo si el archivo no tiene uno (ADR 0038).
 - `permissions.defaultMode`: gana la base cuando la define.
 - `enabledPlugins`, `extraKnownMarketplaces`, `env` y `pluginConfigs`: unión; la base gana solo en claves
-  en conflicto y lo que agregaste vos se queda. Con PonyTail activo crea una vez `~/.claude/.ponytail-band`
-  en `off` (ADR 0023).
+  en conflicto y lo que agregaste vos se queda.
 - `permissions.allow` y `permissions.ask`: unión sin duplicados.
 - Cualquier otra clave que ya tengas (por ejemplo, la config de auto-aprobación de tu máquina) queda igual.
 
@@ -104,8 +103,7 @@ Cada regla carga solo cuando Claude toca un archivo que coincide. Globales: `sec
 
 Registrados en `settings.base.json` (la fuente de verdad del cableado). La columna Plugin dice si el método
 del marketplace también lo trae: `scripts/gen-plugin.sh` arma `hooks/hooks.json` en la raíz con todos menos
-`guard-omarchy.sh`, `rtk.sh` y `marcar-capturas.sh`. Los que «niegan» bloquean la herramienta; `format-file.sh` reescribe el archivo
-editado, `worker-commit.sh` reescribe el `git commit` suelto de un worker, `marcar-capturas.sh` escribe imágenes marcadas junto a las capturas y `worktree-cleanup.sh` borra worktrees; el resto solo agrega contexto.
+`guard-omarchy.sh`, `rtk.sh` y `marcar-capturas.sh`. Los que «niegan» bloquean la herramienta; `worker-commit.sh` reescribe el `git commit` suelto de un worker, `marcar-capturas.sh` escribe imágenes marcadas junto a las capturas y `worktree-cleanup.sh` borra worktrees; el resto solo agrega contexto.
 
 | Script | Evento | Qué hace | Plugin |
 |---|---|---|---|
@@ -113,12 +111,11 @@ editado, `worker-commit.sh` reescribe el `git commit` suelto de un worker, `marc
 | `scout-readonly.sh` | PreToolUse (Bash) | solo dentro del subagente `scout`: deja pasar comandos de lectura y niega escrituras y flags que modifican | sí |
 | `rtk.sh` | PreToolUse (Bash) | pasa los comandos de lectura o verificación (git status/diff/log, ls, find/grep, lint/test/tsc) por [rtk](https://github.com/rtk-ai/rtk) para comprimir la salida; el resto sigue el flujo normal de permisos. Sin rtk no hace nada | no |
 | `worker-commit.sh` | PreToolUse (Bash) | en un worker supervisado de Orca (o un agente de stack-sync con marca viva), en su worktree y en una rama que no es base, reescribe un `git commit` suelto en una línea (solo `-m`/`--message` entre comillas sin `$`, `-q`, `-a`, `-F <archivo>` y `--no-edit` en un merge) a `worker-commit.sh --token <t>`, que el `ask` de `git commit *` de un repo no frena. Solo donde un `ask` cubre `git commit`. No interpreta bash: en un worker, un comando compuesto o multilínea con un `git commit` se niega con el motivo «mandá `git add` y `git commit` en comandos aparte»; `--amend`, `--no-verify` o un `deny` de `git commit` dejan el diálogo. No concede permisos (ADR 0066) | sí |
-| `critical-reasoning.sh` | UserPromptSubmit, PreToolUse (Edit\|Write\|MultiEdit) | si el pedido o el archivo parecen caros de errar (arquitectura, bugs sin causa, seguridad, migraciones, prod, IAM), recuerda la pregunta Continuar / Plan S / Plan L y que en Plan L decide `reasoner`, una vez por sesión. Suma la skill de `.agents/critical.json` del proyecto que coincida (máx. 2). Callado en subagentes y en plan mode | sí |
+| `critical-reasoning.sh` | UserPromptSubmit, PreToolUse (Edit\|Write\|MultiEdit) | si el pedido o el archivo parecen caros de errar (arquitectura, bugs sin causa, seguridad, migraciones, prod, IAM), recuerda recomendar Encuesta y consultar al advisor, una vez por sesión. Suma la skill de `.agents/critical.json` del proyecto que coincida (máx. 2). Callado en subagentes y en plan mode | sí |
 | `intent-router.sh` | UserPromptSubmit, PreToolUse (Bash y MCP de integraciones) | frase natural («traete los cambios») -> «skill X; corré `git pull origin <base>`»; primera llamada a `gh`, `git push` o a un MCP de Slack, Jira, GitHub, Google, Obsidian o NotebookLM -> «cargá la skill X». Una vez por sesión y skill, callado en subagentes | sí |
-| `lane-guard.sh` | PreToolUse (AskUserQuestion\|ExitPlanMode) | niega una pregunta de lanes que no esté en el orden Continuar, Plan S, Plan L (u Orquestar, Continuar, ADR 0039 y 0067), y un `ExitPlanMode` de Plan L sin la entrevista de `mattpocock-skills:grilling` desde que se entró a plan mode (ADR 0025, 0031). No revisa subagentes | sí |
+| `lane-guard.sh` | PreToolUse (AskUserQuestion) | niega una pregunta de carril que no ofrezca Continuar y Encuesta (o Continuar y Orquestar) con la recomendada primero, o que ofrezca una lane vieja (ADR 0069, 0084). No revisa subagentes | sí |
 | `orquestar.sh` | PostToolUse (AskUserQuestion) | si el usuario eligió «Orquestar», inyecta el procedimiento fijo: un líder por worktree como sesión aparte (Orca, T3 Code), en paralelo, con su brief, y antes los imports del `CLAUDE.md` aprobados con `scripts/approve-claude-imports.sh` (ADR 0039). No revisa subagentes | sí |
 | `marcar-capturas.sh` | PostToolUse (Bash) | después de un `node pr-screenshots.mjs`, marca cada par antes/después de su `--out` con el `marcar-cambios.sh` de la primera skill instalada que lo traiga (o `$MARCAR_CAPTURAS`): recorte con recuadro y pantalla entera; los pares iguales quedan «sin cambios». Le dice a la sesión qué archivos subir. Sin marcador, callado; también con `--login` y en subagentes | no |
-| `format-file.sh` | PostToolUse (Edit\|Write\|MultiEdit) | formatea el archivo con las herramientas del proyecto: prettier o eslint `--fix` (TS/JS), `ktlint -F` (Kotlin), `ruff` (Python). Saltea las rutas listadas en `~/.claude/format-skip` | sí |
 | `session-start.sh` | SessionStart | reinyecta la regla de ruteo (lanes, `worker`, `scout`, reviewer, «con brief no se pregunta la lane»); en repos de 200 archivos o más pide crear `.agents/CONTEXT.md` o refrescarlo si está 30 commits atrás; repo sin `AGENTS.md` -> proponer `project-init`; repo sin skills de su stack -> proponer `project-agents.sh --stack <detectado> --dry-run`; carpeta workspace -> leer su `AGENTS.md`; carpeta que no es ni repo ni workspace -> un aviso (si tiene 2 o más repos los nombra y ofrece el modo workspace) | sí |
 | `worktree-cleanup.sh` | SessionStart | borra (por Orca primero, si no con git) los worktrees limpios cuyo PR está mergeado en GitHub con el mismo head o sin nada fuera de la base del PR (`worktree-sin-nada-propio.sh`), o (sin PR) cuya rama entró a `origin/<default>` por un merge `--no-ff`, y su rama local; avisa, sin borrar, los que no tienen PR mergeado (o rama), no tienen nada fuera de la base y llevan 24 h sin uso; borra las carpetas `<repo>-*` que ya no son worktree y solo tienen caché, y quita de Orca las entradas `<repo>-*` sin carpeta; presupuesto de ~10 s; a mano: `--cwd <dir> [--dry-run]` (ADR 0030, 0053, 0075) | sí |
 | `stop-git-status.sh` | Stop | muestra los cambios sin commitear si estás en un repo git | sí |

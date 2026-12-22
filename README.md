@@ -28,7 +28,7 @@ trae bash y las herramientas GNU). Además:
 
 ```powershell
 winget install --exact --id jqlang.jq     # después, abrir una terminal nueva
-winget install --exact --id OpenJS.NodeJS.LTS  # hooks de plugins (ADR 0081); install.sh avisa si falta
+winget install --exact --id OpenJS.NodeJS.LTS  # hooks de plugins (ADR 0085); install.sh avisa si falta
 start ms-settings:developers             # activar el Modo desarrollador: symlinks sin admin
 ```
 
@@ -44,33 +44,28 @@ claude plugin install agents-config@agents-config
 
 ## Cómo se trabaja
 
-Un cambio trivial (una línea o un typo) se hace directo. Cualquier otra tarea, aunque sea de un archivo, arranca con
-una pregunta con tres opciones, siempre en este orden (`lane-guard.sh` lo impone):
+Un cambio trivial (una línea o un typo) se hace directo. Cualquier otra tarea arranca con dos preguntas, la
+recomendada primero (`lane-guard.sh` lo impone; ADR 0084):
 
-| Lane | Qué es |
+| Pregunta | Opciones |
 |---|---|
-| Continuar | directo, sin plan |
-| Plan S | plan corto (archivos, cambio, check); sin entrevista, solo las preguntas críticas en un lote; subagentes solo si el trabajo los pide |
-| Plan L | entrevista de `mattpocock-skills:grilling`, spec y tickets con `to-spec` y `to-tickets` en `.scratch/` (local, sin versionar), un `worker` por ticket desbloqueado, un líder por repo o workspace cuando el trabajo cruza repos |
+| 1 | **Continuar** (la orden alcanza) · **Encuesta** (preguntas de lo que no se deduce y plan corto) |
+| 2 | **Continuar** (la sesión principal hace el trabajo) · **Orquestar** (un líder por rama y repo) |
 
-- **Orquestador**: la sesión principal. Planifica, escribe los briefs e integra; en Plan L no escribe código.
-- **Líder**: una sesión en cada repo que toca el trabajo, con las skills y restricciones de ese repo, o en la carpeta del workspace cuando las skills viven ahí (ese líder puede mandar un líder a cada repo hijo). Implementa, puede lanzar `worker` y `scout`, y commitea en la rama de la tarea; no lanza reviewer: la revisión la lanza el padre, en dos ejes (Standards y Spec). En un solo repo es el orquestador.
-- **`worker`** (Opus): implementa algo ya decidido, en segundo plano: test primero, después código y docs; escribe los tests sin correrlos (los corre el reviewer Standards con el CI) y no consulta al advisor (ADR 0061); commitea un commit por funcionalidad y no pushea (ADR 0068). Default para todo cambio no trivial. **`scout`**: solo lectura.
-- **`reasoner`**: decisiones caras de errar (arquitectura, bugs sin causa conocida, cambios difíciles de revertir).
-- **Reviewer**: dos agentes aparte (el subagente `reviewer`), en paralelo y sin editar, antes de cada PR y del merge que
-  cierra un Plan L: **Standards** (reglas del repo, smells y los checks del CI) y **Spec** (contra el ticket o la spec),
-  con los informes separados. Una re-revisión por eje; otro proveedor, solo a pedido (`review-handoff`).
+- **Sesión principal**: hace el trabajo con todo el contexto. Consulta al advisor cuando una decisión es cara de errar.
+- **Tests**: pocos tests unitarios del comportamiento que cambió; después el CI del repo una vez en local.
+- **Cierre**: en un repo personal, push, PR y merge enseguida, sin preguntar; en un repo de una org, su política.
+- **Líder** (con Orquestar): una sesión en cada repo, con sus skills; puede lanzar `worker` y `scout` y commitea en la rama.
+- **`worker`**, **`scout`**, **`reasoner`**: solo con Orquestar o cuando se piden.
+- **Reviewer**: en repos personales, solo a pedido; en repos de una org, uno solo con los dos ejes (Standards y Spec), antes del PR (`review-handoff`).
 
 ```mermaid
 flowchart LR
   Q{"¿Trivial?"} -- sí --> D[Directo]
-  Q -- no --> P{"Continuar / Plan S / Plan L"} --> OQ{"Orquestar / Continuar"}
-  OQ -- Orquestar --> LO[un líder por rama, en su sesión y worktree] --> O
-  P -- Continuar --> W[worker en su worktree]
-  P -- Plan S --> S[Plan corto]
-  P -- Plan L --> G[grilling, spec y tickets] --> WL[un líder por repo o workspace, con sus workers]
-  W --> O[El worker commitea por funcionalidad; el orquestador revisa]
-  D & S & O & WL --> R["Revisión: Standards y Spec (en paralelo, o un reviewer en Plan S personal)"] --> M["PR o merge: lo que queda de la spec va a un ADR"]
+  Q -- no --> P{"Continuar / Encuesta"} --> OQ{"Continuar / Orquestar"}
+  OQ -- Continuar --> S[la sesión principal trabaja]
+  OQ -- Orquestar --> LO[un líder por rama, en su sesión y worktree]
+  D & S & LO --> T[tests unitarios y CI local] --> M["repo personal: push, PR y merge · org: reviewer y su política"]
 ```
 
 | Harness | Líder | `worker` | Reviewer |
@@ -98,7 +93,7 @@ AGENTS.md, CLAUDE.md   mapa para agentes (CLAUDE.md lo importa); install.sh, syn
 config/                instrucciones, baseline, perfiles, reglas, hooks, subagentes, settings base
 skills/<category>/     la biblioteca de skills
 packs/, organizations/ packs por arquitectura (ADR 0014); contrato y plantilla de org (sus repos, fuera de git)
-scripts/               project-agents.sh, orgs.sh, detect-stack.sh, gen-*.sh, lint-docs.sh, leak-guard.sh, eval-skills.sh, export-obsidian.sh, stack-sync.sh, stack-sync-git.sh, orca-setup.sh y orca-settings.py (Orca en una PC nueva), test-*.sh
+scripts/               project-agents.sh, orgs.sh, detect-stack.sh, gen-*.sh, lint-docs.sh, leak-guard.sh, eval-skills.sh, export-obsidian.sh, stack-sync.sh, stack-sync-git.sh, notify.sh, orca-setup.sh y orca-settings.py (Orca en una PC nueva), test-*.sh
 hooks/, .claude-plugin/  el plugin; gen-plugin.sh genera hooks/hooks.json y las skills de plugin.json
 docs/decisions/        ADRs de este repo; evals/: evals de activación de skills
 .agents/CONTEXT.md     estado actual, para agentes; .githooks/: leak guard en commit y push

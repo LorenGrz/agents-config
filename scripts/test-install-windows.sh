@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-install-windows.sh - the Windows preflight of install.sh (ADR 0080) also checks node: a node under
-# WindowsApps is a Store alias and counts as missing, with its winget line; off Windows nothing is said (ADR 0081).
+# WindowsApps is a Store alias and counts as missing, with its winget line; off Windows nothing is said (ADR 0085).
 # bash fixes $OSTYPE at startup and cannot fake it, so each OS checks its own branch. HOME is a temp dir and the
 # run is --dry-run: nothing real is touched.
 set -uo pipefail

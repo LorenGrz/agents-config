@@ -10,7 +10,7 @@
 #   the hub itself was cloned to ~/.agents/skills.
 # - Runs sync.sh to (re)build the flat ~/.claude/skills mirror.
 # - Merges config/settings.base.json into ~/.claude/settings.json (jq):
-#     * statusLine / model / effortLevel: base wins (full overwrite); modelSettings: deep
+#     * statusLine / model / effortLevel / advisorModel: base wins (full overwrite); modelSettings: deep
 #       merge, base wins on the keys it defines.
 #     * hooks: base entries + the existing commands that run no hub hook (other tools',
 #       e.g. Orca's) kept after them; existing hub commands are replaced (ADR 0038).
@@ -19,8 +19,7 @@
 #     * enabledPlugins / extraKnownMarketplaces: union of existing + base; base
 #       wins only on conflicting keys, user-added entries survive.
 #     * env / pluginConfigs (only when base sets them): same union, pluginConfigs
-#       deep-merged per plugin option. Also creates ~/.claude/.ponytail-band = off
-#       once when PonyTail is enabled (ADR 0023).
+#       deep-merged per plugin option.
 #     * permissions.allow / permissions.ask: union of existing + base, deduped.
 #     * every other existing top-level key (machine/project-specific blocks
 #       such as per-machine auto-approval config) is preserved as-is.
@@ -167,7 +166,7 @@ SHIM
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note:    add ~/.local/bin to PATH before jq's folder" >&2 ;; esac
     export PATH="$HOME/.local/bin:$PATH"
     # Hooks de plugins (ponytail, codex) corren con node. Un node bajo WindowsApps es un atajo de la Store, no
-    # Node: cuenta como faltante. Solo avisa: sin node esos hooks fallan, pero el resto del setup sirve (ADR 0081).
+    # Node: cuenta como faltante. Solo avisa: sin node esos hooks fallan, pero el resto del setup sirve (ADR 0085).
     case "$(command -v node 2>/dev/null || true)" in
       "" | */WindowsApps/*) echo "Windows: node not found; plugin hooks need it (winget install --exact --id OpenJS.NodeJS.LTS)." >&2 ;;
       *) echo "ok:      node ($(command -v node))" ;;
@@ -464,6 +463,7 @@ else
     | $cur
     | .model = $base.model
     | .effortLevel = $base.effortLevel
+    | (if $base.advisorModel then .advisorModel = $base.advisorModel else . end)
     | .modelSettings = ((.modelSettings // {}) * ($base.modelSettings // {}))
     | .hooks = (reduce (($bh | keys_unsorted[]), ($ch | keys_unsorted[])) as $e ({};
         if has($e) then . else .[$e] = (($bh[$e] // []) + [($ch[$e] | if type == "array" then .[] else empty end) | foreign_part]) end)
@@ -490,19 +490,6 @@ else
       cp "$SETTINGS" "$BACKUP"
       jq . <<<"$MERGED" >"$SETTINGS"
     fi
-  fi
-fi
-
-# PonyTail (ADR 0023): its band above the prompt starts hidden. The flag is PonyTail's own
-# (`/ponytail band` toggles it), so an existing one is never overwritten.
-BAND_FLAG="$CLAUDE_DIR/.ponytail-band"
-if jq -e '.enabledPlugins["ponytail@ponytail"] == true' "$BASE" >/dev/null 2>&1 && [ ! -e "$BAND_FLAG" ]; then
-  echo "create:  $BAND_FLAG (off: PonyTail band hidden)"
-  if [ "$DRY_RUN" -eq 1 ]; then
-    echo "  [dry-run] write 'off' to '$BAND_FLAG'"
-  else
-    mkdir -p "$CLAUDE_DIR"
-    printf 'off\n' >"$BAND_FLAG"
   fi
 fi
 

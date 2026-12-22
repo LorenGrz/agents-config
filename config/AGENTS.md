@@ -46,83 +46,56 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
 
 - **Trivial change** (one line or a typo): do it directly. No question, no plan.
 - **Every other task** (any non-trivial repo change, one file included; unknown-cause bugs too): before
-  editing, ask one question with exactly three options: **Continuar** (direct, no
-  plan) · **Plan S** (short plan: files, change, check; no interview, no `to-spec` or `to-tickets`, subagents only when
-  the work needs them) · **Plan L** (interview, spec and tickets in `.scratch/`, then one worker per
-  ticket). Option descriptions stay minimal: «directo», «plan corto», «plan complejo». Order them by recommendation (ADR 0069): the recommended
-  one first, marked "(Recomendado)" with one short line of why, then the rest from most to least fitting.
-- **Always after the lane question** (ADR 0040), one more question with exactly two options, the
-  recommended one first (ADR 0069): **Orquestar** (one lead per task branch and repo, as a separate session in its worktree
-  with that repo's skills and only the context it needs; several branches run in parallel; each lead may
-  start its own `worker` and `scout`, never a reviewer) · **Continuar** (the main session runs it). It may go
-  as the second question of the same `AskUserQuestion`. Recommend by judgment, not size: Orquestar for a
-  ticket that touches a repo with its own skills (front, back), so the lead works with that repo's skills and
-  review skills, and for more than one task branch; Continuar for a fix that needs little judgment. One short
-  line of why. Work
-  that depends on a contract (the front of a ticket whose back defines it) starts when that contract is
-  committed. Picking Orquestar loads the fixed procedure (ADR 0039).
-- **Plan S has no interview:** investigate, then ask only the critical decisions that can't be deduced, in
-  one batch. No rounds.
+  editing, ask one `AskUserQuestion` with two questions (ADR 0084):
+  1. **Continuar** (the order is enough: go) · **Encuesta** (short interview, then a short plan).
+     Recommend Continuar when the order settles scope and behavior; Encuesta when a criterion it leaves open
+     would change behavior, scope, data or UI.
+  2. **Continuar** (the main session does the work) · **Orquestar** (one lead per task branch and repo, as a
+     separate session in its worktree with that repo's skills; several branches run in parallel; each lead
+     may start its own `worker` and `scout`). Recommend Orquestar only for more than one task branch or repo;
+     Continuar otherwise: the main session has the context. Picking Orquestar loads the fixed procedure
+     (ADR 0039). Work that depends on a contract (the front of a ticket whose back defines it) starts when
+     that contract is committed.
+
+  Recommended option first, marked "(Recomendado)" with one short line of why (ADR 0069); descriptions stay
+  minimal.
+- **Encuesta:** ask with `AskUserQuestion` only what can't be deduced, in as few rounds as possible; then a
+  short plan in the terminal message (a table: files, change, check). No extra skills loaded for it.
 - **Criteria decisions go to the user; process ones don't** (ADR 0070). What changes product behavior or
-  scope is never decided silently: a criterion the ticket leaves open (before the plan) and every decision a
-  lead or worker took outside its brief (when it reports, before the review) go to the user in one
-  `AskUserQuestion` batch, recommended option first. Process questions (how to run it, which tool, a lead's
-  doubt the approved plan already answers) are answered by the parent with its recommendation, without
-  asking.
-- **Plan L** loads the `plan-l` skill (`~/.agents/skills/meta/plan-l/SKILL.md`): grilling interview, spec and tickets in `.scratch/` (Matt
-  Pocock's `to-spec` and `to-tickets`), one worker per ticket and one lead per repo. The main session plans,
-  writes the briefs and integrates, and writes no code.
-- **Two reviewers (one in a personal Plan S) check the work before every PR is opened**, and before the merge that closes a Plan L when
-  there is no PR (`review-handoff`): separate reviewer agents (the profile names their model), started by the
-  parent session in one message (one pair per PR, in parallel; back and front of one PR go to the same pair;
-  in Plan S on a repo that matches no organization, one reviewer takes both axes, ADR 0076),
-  get only the diffs and the ticket (Standards also the screenshot previews of a UI change), without editing. **Standards** reviews against the repo's documented
-  rules, its review skill and a smell baseline, and runs the repo's CI commands once (`.github/workflows`,
-  never a default package manager); **Spec** reviews against the ticket or spec. Their reports are shown
-  under `## Standards` and `## Spec`, never merged. Nobody else reruns the checks (ADR 0061, 0071);
-  working alone in Plan S the main session runs them once at the end. Whoever asked for
-  the review fixes small findings, sends large ones to a worker and asks for one re-review per axis; what is still
-  open goes to the user. Another provider's model reviews only when the user asks for it. An agent that
-  cannot start a reviewer says so before the PR instead of skipping the review.
-- **An agent started from a brief** (lead, worker, scout, reviewer) executes it without the lane
-  question. Only a lead may start agents of its own: `worker` and `scout`, and a workspace lead also the
-  leads of its child repos. Briefs are short: the ticket, the located cause, the files, the decisions taken and
-  the paths of skills the repo does not expose; never what the repo already gives the agent.
-- **Every plan (S or L) is shown in the terminal message, not only in the plan file, with a table:** who
-  does what, whether it runs in parallel, files, and how it is verified. Parallel or visual work adds an
-  ASCII diagram of the order.
-- Outside a plan, don't pull in the heavy process (grilling, `to-spec`, `to-tickets`, per-ticket workers)
-  unless asked.
-- **Repo work goes to a background worker by default** (where the agent has subagents): every non-trivial
-  change runs in a worker on the task branch, in its own worktree or in its lead's; the worker (and a lead) commits
-  atomically, closes each functionality with a commit after running only its tests, and never pushes (ADR
-  0071); whoever started it reviews the diff. Trivial changes (one line or a typo) are done directly, and the main session may
-  commit them too.
-  In Plan S the main session executes and starts one only when the work needs it.
+  scope is never decided silently: a criterion the ticket leaves open and every decision a lead or worker took
+  outside its brief go to the user in one `AskUserQuestion` batch, recommended option first. Process
+  questions are answered with a recommendation, without asking.
+- **The main session does the work.** Subagents only when the user picks Orquestar or asks for them
+  (`worker`, `scout`, `reviewer`); a `scout` for an open lookup stays allowed. A worker (and a lead) commits
+  atomically, closes each functionality with a commit after running only its tests, and never pushes (ADR 0071).
+- **Tests and closing** (ADR 0084): write few, small unit tests for the behavior that changed; no e2e,
+  integration or snapshot suites unless asked. Then run the repo's CI commands locally once
+  (`.github/workflows`, its runtime and install command). Green: in a personal repo (no organization), push,
+  open the PR and merge it right away (`gh pr merge --merge`), without asking. In an organization repo its
+  policy decides push and PR.
+- **Review** (`review-handoff`): in a personal repo, only when the user asks. In an organization repo, one
+  reviewer agent checks the diff against the repo's rules and the ticket, and runs the CI commands, before the
+  PR opens; the main session fixes small findings and asks for one re-review; what is still open goes to the
+  user. Another provider's model reviews only when the user asks for it.
+- **An agent started from a brief** (lead, worker, scout, reviewer) executes it without the lane question.
+  Only a lead may start agents of its own: `worker` and `scout`, and a workspace lead also the leads of its
+  child repos. Briefs are short: the ticket, the located cause, the files, the decisions taken and the paths
+  of skills the repo does not expose.
+- Matt Pocock's `grilling`, `to-spec`, `to-tickets`, `implement-spec` and `wayfinder` run only when the user
+  invokes them.
 
 ## Agent skills
 
 ### Issue tracker
 
-Matt Pocock's skills (`to-spec`, `to-tickets`, `implement-spec`, `wayfinder`, `code-review`) use local
-markdown in `.scratch/`, ignored by git globally and never committed. The team's tracker (GitHub issues,
-Jira) is separate: those skills never write to it.
-
-- One directory per topic: `.scratch/<topic>/`. The spec is `spec.md` (written only by `to-spec`; an
-  approved plan-mode plan goes to `plan.md`); tickets are one file each, `issues/NN-<slug>.md`, numbered
-  from `01`.
-- Near the top of each ticket: a `Status:` line (`needs-triage`, `needs-info`, `ready-for-agent`,
-  `ready-for-human`, `wontfix`; `claimed` and `resolved` while it is worked) and a `Blocked by: NN, NN`
-  line. A ticket is unblocked when every ticket it lists is `resolved`.
-- "Publish to the issue tracker" means create the file; "fetch the ticket" means read it. Comments go at
-  the bottom under `## Comments`.
-- `wayfinder` keeps its map in `.scratch/<effort>/map.md`, with child tickets in `issues/` as above.
-- Full format: `issue-tracker-local.md` of `setup-matt-pocock-skills` in the plugin.
+Local markdown in `.scratch/<topic>/` (ignored by git globally, never committed; the team's tracker is
+separate): `spec.md`, `plan.md`, tickets in `issues/NN-<slug>.md`. Full format: `issue-tracker-local.md` of
+`setup-matt-pocock-skills` in the plugin.
 
 ### Triage labels
 
-The canonical roles are the label strings themselves (`needs-triage`, `needs-info`, `ready-for-agent`,
-`ready-for-human`, `wontfix`), written in the ticket's `Status:` line.
+The label strings themselves (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
+`wontfix`), in the ticket's `Status:` line (`triage-labels.md` of the same skill).
 
 ## Organizations (work repos)
 

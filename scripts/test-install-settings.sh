@@ -18,6 +18,7 @@ count() { jq --arg e "$1" --arg c "$2" '[(.hooks[$e] // [])[] | select(any((.hoo
 
 run >/dev/null
 check "a fresh HOME gets the base hooks" 'jq -e --slurpfile b "$BASE" ".hooks == \$b[0].hooks" "$S" >/dev/null'
+check "a fresh HOME gets the base advisor (ADR 0084)" 'jq -e --slurpfile b "$BASE" ".advisorModel == \$b[0].advisorModel and .advisorModel != null" "$S" >/dev/null'
 GI="$W/home/.config/git/ignore"
 check "a fresh HOME gets .scratch/ in git's global ignore (ADR 0052)" '[ "$(grep -cxF ".scratch/" "$GI")" -eq 1 ]'
 printf 'node_modules/' >"$GI"; run >/dev/null; run >/dev/null

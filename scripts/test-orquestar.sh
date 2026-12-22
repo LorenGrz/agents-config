@@ -25,7 +25,7 @@ check "leads close on their own: no --keep-open by default (ADR 0064)" \
   '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" != *"<modelo de líder> --keep-open"* ]]'
 check "review fixes go through send to the dispatch" \
   '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" == *"send --to dispatch:"* ]]'
-check "a visible change takes screenshots before the review and Standards gets the previews" \
+check "a visible change takes screenshots before the review and the reviewer gets the previews" \
   '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" == *"vistas previas"* ]]'
 check "a dependent ticket uses an Orca task with --deps" \
   '[[ "$(answered "{\"answers\":{\"q\":\"Orquestar\"}}")" == *"--deps"* ]]'
@@ -37,9 +37,8 @@ check "subagent is not checked" '[ -z "$(answered "{\"answers\":{\"q\":\"Orquest
 check "lane guard: recommended Orquestar first passes" '[ "$(ask "Orquestar (Recomendado)" Continuar)" = 0 ]'
 check "lane guard: recommended Continuar first passes (ADR 0069)" '[ "$(ask "Continuar (Recomendado)" Orquestar)" = 0 ]'
 check "lane guard: recommended option not first is denied" '[ "$(ask Orquestar "Continuar (Recomendado)")" = 2 ]'
-check "lane guard: Plan S, Continuar, Plan L passes when Plan S is recommended" '[ "$(ask "Plan S (Recomendado)" Continuar "Plan L")" = 0 ]'
-check "lane guard: no recommended option is denied" '[ "$(ask Continuar "Plan S" "Plan L")" = 2 ]'
-check "lane guard: a missing lane is denied" '[ "$(ask "Plan S (Recomendado)" Continuar)" = 2 ]'
+check "lane guard: no recommended option is denied" '[ "$(ask Continuar Orquestar)" = 2 ]'
+check "lane guard: a missing lane is denied" '[ "$(ask "Orquestar (Recomendado)")" = 2 ]'
 
 echo "$pass ok, $failn failed"
 [ "$failn" -eq 0 ]

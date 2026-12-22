@@ -4,7 +4,7 @@
 # mergeable still UNKNOWN), untracked files ignored, a local commit not pushed is left alone, dirty worktree, worktree
 # not at the PR head, a conflict opens one Claude in its worktree once, merged PRs lose worktree and branch (not when
 # stacked; with pnpm's untracked files too; another untracked file keeps it and is notified once), --precheck (ETag: syncs only when something changed, always exits 1),
-# agents (ADR 0050): one per worktree at a time, at most 2 attempts per PR and day, Sonnet first and Opus second;
+# agents (ADR 0050, 0083): one per worktree at a time, no cap per day, Sonnet first and Opus after;
 # and reviews (ADR 0047): someone else's review opens one Claude in that worktree once, my own review does not, a PR
 # with a conflict agent gets no review agent, and a review on a PR without a worktree is notified once; PR comments
 # (ADR 0058): someone else's comment opens one Claude once, my own or a bot's (*[bot] or a known login like
@@ -13,11 +13,14 @@
 # worktree and refuses any other flag, branch or force (ADR 0060); and a red CI
 # (ADR 0048): a failed check on the PR head opens one Claude once, a green CI does not, and a review goes first;
 # a clean worktree only behind its PR head is fast-forwarded, and a PR below merged into a branch other than dev
-# retargets the PR above to that branch.
+# retargets the PR above to that branch; a live lock (mkdir, no flock) stops a run and a stale one does not.
 set -uo pipefail
 HUB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SYNC="$HUB/scripts/stack-sync.sh"
-W="$(mktemp -d)"; [ -n "${KEEP:-}" ] || trap 'rm -rf "$W"' EXIT; echo "tmp: $W" >&2
+# en Git Bash, la forma de ruta que usa git (C:/x): el script compara y lanza con las rutas de git (ADR 0080)
+# PATH y STACK_SYNC_ROOTS se separan con «:», así que esos dos van en la forma de bash (Wu)
+W="$(mktemp -d)"; Wu=$W; case "${OSTYPE:-}" in msys* | cygwin*) W="$(cygpath -m "$W")" ;; esac
+[ -n "${KEEP:-}" ] || trap 'rm -rf "$W"' EXIT; echo "tmp: $W" >&2
 pass=0; failn=0
 check() { if eval "$2"; then pass=$((pass + 1)); echo "ok   $1"; else failn=$((failn + 1)); echo "FAIL $1"; fi; }
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -52,8 +55,8 @@ exit 0
 EOF
 chmod +x "$W/bin/orca"
 echo 200 >"$W/gh/api-status"
-export PATH="$W/bin:$PATH" FAKE_GH="$W/gh" STACK_SYNC_NOTIFY=0
-export STACK_SYNC_STATE="$W/state" STACK_SYNC_ROOTS="$W/root" STACK_SYNC_OWNER=org
+export PATH="$Wu/bin:$PATH" FAKE_GH="$W/gh" STACK_SYNC_NOTIFY=0
+export STACK_SYNC_STATE="$W/state" STACK_SYNC_ROOTS="$Wu/root" STACK_SYNC_OWNER=org
 # never the real config (it may point STACK_SYNC_ORCA at the real Orca): only the fakes above
 export XDG_CONFIG_HOME="$W/config" STACK_SYNC_ORCA="$W/bin/orca"
 
@@ -150,7 +153,7 @@ ci18='[{"name":"Lint, tests y build","conclusion":"FAILURE"},{"name":"schema","c
 write_open() {
 # five conflicts and also has a review: the conflict agent owns it. 17 has a review but no local worktree.
 five_rev="$(row 5 five dev CONFLICTING | sed "s/}\$/,\"author\":{\"login\":\"me\"},\"reviews\":[$(rev R5 ana CHANGES_REQUESTED)]}/")"
-printf '[%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s]\n' "$(row 32 thirtytwo thirtyone MERGEABLE)" "$(row 34 thirtyfour thirtythree MERGEABLE)" "$(row 2 two one MERGEABLE)" "$(row 3 three dev MERGEABLE)" "$(row 4 four three MERGEABLE)" \
+printf '[%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s]\n' "$(row 32 thirtytwo thirtyone MERGEABLE)" "$(row 34 thirtyfour thirtythree MERGEABLE)" "$(row 2 two one MERGEABLE)" "$(row 3 three dev MERGEABLE)" "$(row 4 four three MERGEABLE | sed 's/}$/,"statusCheckRollup":[{"name":"Camino dev → qa → main","conclusion":"FAILURE"}]}/')" \
   "$five_rev" "$(row 6 six dev MERGEABLE)" "$(row 7 seven dev MERGEABLE)" "$(row 8 eight three MERGEABLE)" \
   "$(rowp 10 ten)" "$(row 11 eleven dev UNKNOWN | sed 's/}$/,"isDraft":true}/')" \
   "$(rowr 15 fifteen "[$(rev R15a me COMMENTED),$(rev R15 ana CHANGES_REQUESTED)]" | sed 's/}$/,"statusCheckRollup":[{"name":"tests","conclusion":"FAILURE"}]}/')" \
@@ -233,6 +236,7 @@ check "a review by copilot[bot] still opens the review agent" 'grep -q "worktree
 check "conflict and review on five: only the conflict agent" '[ "$(grep -c "worktree path:$W/root/app-five" "$L")" -eq 1 ] && [ ! -e "$W/state/specs/org_app-5-review.md" ]'
 check "review on a PR without a worktree is notified" 'grep -q "#17.*no hay worktree local" <<<"$out"'
 check "red CI: a Claude opened in eighteen's worktree, naming the failed check" 'grep -q "worktree path:$W/root/app-eighteen" "$L" && grep -q "#18.*CI en rojo (Lint, tests y build)" <<<"$out"'
+check "red CI on a nested PR (base three): no CI agent" '! grep -q "#4 (.*CI en rojo" <<<"$out"'
 check "the CI brief reads the failed logs and never forces" 'grep -q "log-failed" "$W/state/specs/org_app-18-ci.md" && ! grep -q -- "--force" "$W/state/specs/org_app-18-ci.md"'
 check "green CI: no agent for nineteen" '! grep -q "app-nineteen" "$L"'
 check "review and red CI on fifteen: only the review agent in this run" '[ "$(grep -c "worktree path:$W/root/app-fifteen" "$L")" -eq 1 ] && [ ! -e "$W/state/specs/org_app-15-ci.md" ]'
@@ -254,16 +258,14 @@ check "a second run does not notify the blocked fourteen again" '[ "$(grep -c "#
 check "a second run does not notify the review on seventeen again" '[ "$(grep -c "#17" "$W/state/stack-sync.log")" -eq 1 ]'
 check "the second attempt on a PR runs on Opus at high effort" 'grep "worktree path:$W/root/app-fifteen" "$L" | tail -1 | grep -q -- "--model claude-opus-5-5 --effort high"'
 
-# third run: eighteen is red again, but its agent is still working; fifteen has a new review, but used its 2 attempts
+# third run: eighteen is red again, but its agent is still working; fifteen has a new review after 2 attempts today
 ci18='[{"name":"Lint, tests y build","conclusion":"FAILURE"}]'
 git -C "$W/root/app-eighteen" fetch -q; write_open
 sed -i 's/"id":"R15","author":{"login":"ana"}/"id":"R15b","author":{"login":"ana"}/' "$W/gh/open.json"
-rm -f "$W/state/busy/"*; : >"$W/state/busy/org_app-18"; n3=$(grep -c "agent launch" "$L")
+rm -f "$W/state/busy/"*; : >"$W/state/busy/org_app-18"; n3=$(grep -c "worktree path:$W/root/app-eighteen" "$L")
 bash "$SYNC" >/dev/null 2>&1
-check "a worktree with a working agent is skipped: no merge, no second agent" '[ "$(grep -c "agent launch" "$L")" -eq "$n3" ] && grep -q "#18.*hay un agente trabajando" "$W/state/stack-sync.log"'
-check "after 2 attempts in a day, no third agent and Loren is told once" '! grep -q "org_app-15-.*R15b" "$W/state/stack-sync.log" && grep -q "#15.*2 intentos automáticos" "$W/state/stack-sync.log"'
-bash "$SYNC" >/dev/null 2>&1
-check "the out-of-attempts notice is not repeated" '[ "$(grep -c "#15.*2 intentos automáticos" "$W/state/stack-sync.log")" -eq 1 ]'
+check "a worktree with a working agent is skipped: no merge, no second agent" '[ "$(grep -c "worktree path:$W/root/app-eighteen" "$L")" -eq "$n3" ] && grep -q "#18.*hay un agente trabajando" "$W/state/stack-sync.log"'
+check "no cap: a third agent the same day still opens, on Opus (ADR 0083)" '[ "$(grep -c "worktree path:$W/root/app-fifteen" "$L")" -eq 3 ] && grep "worktree path:$W/root/app-fifteen" "$L" | tail -1 | grep -q -- "--model claude-opus-5-5 --effort high" && ! grep -q "intentos automáticos" "$W/state/stack-sync.log"'
 echo 304 >"$W/gh/api-status"; calls=$(wc -l <"$W/gh/calls")
 check "--precheck right after a sync, nothing changed (304): exits 1 without syncing" '! bash "$SYNC" --precheck >/dev/null 2>&1 && [ "$(tail -n +$((calls + 1)) "$W/gh/calls" | grep -c "pr list")" -eq 0 ]'
 echo 200 >"$W/gh/api-status"; calls=$(wc -l <"$W/gh/calls")
@@ -288,6 +290,15 @@ check "a resolved conflict: commit --no-edit makes the merge commit and push sen
 check "a busy mark of another worktree does not open this one" 'echo x >"$W/root/app-three/x.txt"; git -C "$W/root/app-three" add x.txt; ! sg three commit -m x'
 rm -f "$W/state/busy/"*
 echo 200 >"$W/gh/api-status"
+# lock con mkdir (Git Bash no trae flock): uno vivo frena la corrida; uno de más de 10 min es de una corrida matada
+mkdir "$W/state/lock.d"; calls=$(wc -l <"$W/gh/calls")
+check "a live lock: the run does nothing" 'bash "$SYNC" >/dev/null 2>&1; [ "$(tail -n +$((calls + 1)) "$W/gh/calls" | grep -c "pr list")" -eq 0 ] && [ -d "$W/state/lock.d" ]'
+touch -d '15 minutes ago' "$W/state/lock.d"
+check "a lock older than 10 min is stale: the run goes on and releases it" 'bash "$SYNC" >/dev/null 2>&1; tail -n +$((calls + 1)) "$W/gh/calls" | grep -q "pr list" && [ ! -e "$W/state/lock.d" ]'
+# el aviso (notify.sh): un notify-send falso registra título y texto; los briefs lo nombran por ruta
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s\\n" "$1" "$2" >>"$FAKE_GH/notify"\n' >"$W/bin/notify-send"; chmod +x "$W/bin/notify-send"
+check "notify.sh passes title and text to notify-send" 'bash "$HUB/scripts/notify.sh" "stack-sync" "dos palabras" && grep -qx "stack-sync|dos palabras" "$W/gh/notify"'
+check "the agents' briefs notify through notify.sh, not notify-send" 'grep -q "bash $HUB/scripts/notify.sh" "$W/state/specs/"*.md && ! grep -q "notify-send" "$W/state/specs/"*.md'
 check "never force-pushes or rebases" '! grep -qE -- "git -C [^ ]+ (rebase|push[^#]*--force)" "$SYNC"'
 check "dry-run changes nothing" 'before=$(git -C "$W/root/app-four" rev-parse HEAD); bash "$SYNC" --dry-run >/dev/null 2>&1; [ "$(git -C "$W/root/app-four" rev-parse HEAD)" = "$before" ]'
 

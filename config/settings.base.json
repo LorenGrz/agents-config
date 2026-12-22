@@ -145,7 +145,7 @@
         ]
       },
       {
-        "matcher": "AskUserQuestion|ExitPlanMode",
+        "matcher": "AskUserQuestion",
         "hooks": [
           {
             "type": "command",
@@ -155,16 +155,6 @@
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.claude/hooks/format-file.sh",
-            "statusMessage": "formatting"
-          }
-        ]
-      },
       {
         "matcher": "AskUserQuestion",
         "hooks": [
@@ -246,15 +236,15 @@
     "vercel@claude-plugins-official": false,
     "superpowers@superpowers-marketplace": false,
     "playwright@anthropic-plugin-directory": false,
-    "skill-creator@anthropic-plugin-directory": true,
+    "skill-creator@anthropic-plugin-directory": false,
     "github@anthropic-plugin-directory": false,
     "paste-preview@paste-preview": true,
     "mattpocock-skills@mattpocock": true,
-    "claudex-loop@claudex-loop": true,
+    "claudex-loop@claudex-loop": false,
     "codex@openai-codex": true,
     "claude-obsidian@agricidaniel-claude-obsidian": false,
-    "andrej-karpathy-skills@karpathy-skills": true,
-    "ponytail@ponytail": true,
+    "andrej-karpathy-skills@karpathy-skills": false,
+    "ponytail@ponytail": false,
     "modern-web-guidance@googlechrome": true
   },
   "extraKnownMarketplaces": {
@@ -294,12 +284,6 @@
         "repo": "multica-ai/andrej-karpathy-skills"
       }
     },
-    "ponytail": {
-      "source": {
-        "source": "github",
-        "repo": "DietrichGebert/ponytail"
-      }
-    },
     "googlechrome": {
       "source": {
         "source": "github",
@@ -309,14 +293,7 @@
   },
   "theme": "dark",
   "env": {
-    "PONYTAIL_DEFAULT_MODE": "off",
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1"
   },
-  "pluginConfigs": {
-    "ponytail@ponytail": {
-      "options": {
-        "ledger": false
-      }
-    }
-  }
+  "advisorModel": "fable"
 }

@@ -1,4 +1,4 @@
-# 0081 — Los hooks no dependen de python3, Windows avisa si falta node y la base usa bypass
+# 0085 — Los hooks no dependen de python3, Windows avisa si falta node y la base usa bypass
 
 Estado: aceptado (2026-12-10). Ajusta 0080.
 
