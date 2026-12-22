@@ -2,7 +2,7 @@
 
 Estado: aceptado (2026-12-20). Reemplaza 0081 (Plan Matt) y 0076 (reviewer único en Plan S); ajusta 0023
 (PonyTail), 0048 y 0052 (dos reviewers), 0061 y 0071 (quién corre los checks) y la regla 6 del baseline para
-repos personales.
+repos personales. Ajustado por 0086 (la pregunta de Orquestar solo con más de un repo).
 
 ## Contexto
 

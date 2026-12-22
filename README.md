@@ -44,13 +44,13 @@ claude plugin install agents-config@agents-config
 
 ## Cómo se trabaja
 
-Un cambio trivial (una línea o un typo) se hace directo. Cualquier otra tarea arranca con dos preguntas, la
+Un cambio trivial (una línea o un typo) se hace directo. Cualquier otra tarea arranca con una o dos preguntas, la
 recomendada primero (`lane-guard.sh` lo impone; ADR 0084):
 
 | Pregunta | Opciones |
 |---|---|
 | 1 | **Continuar** (la orden alcanza) · **Encuesta** (preguntas de lo que no se deduce y plan corto) |
-| 2 | **Continuar** (la sesión principal hace el trabajo) · **Orquestar** (un líder por rama y repo) |
+| 2 | Solo si la tarea toca más de un repo (ADR 0086): **Continuar** (la sesión principal hace el trabajo) · **Orquestar** (un líder por rama y repo) |
 
 - **Sesión principal**: hace el trabajo con todo el contexto. Consulta al advisor cuando una decisión es cara de errar.
 - **Tests**: pocos tests unitarios del comportamiento que cambió; después el CI del repo una vez en local.
@@ -62,7 +62,9 @@ recomendada primero (`lane-guard.sh` lo impone; ADR 0084):
 ```mermaid
 flowchart LR
   Q{"¿Trivial?"} -- sí --> D[Directo]
-  Q -- no --> P{"Continuar / Encuesta"} --> OQ{"Continuar / Orquestar"}
+  Q -- no --> P{"Continuar / Encuesta"} --> R{"¿Más de un repo?"}
+  R -- no --> S
+  R -- sí --> OQ{"Continuar / Orquestar"}
   OQ -- Continuar --> S[la sesión principal trabaja]
   OQ -- Orquestar --> LO[un líder por rama, en su sesión y worktree]
   D & S & LO --> T[tests unitarios y CI local] --> M["repo personal: push, PR y merge · org: reviewer y su política"]

@@ -46,15 +46,15 @@ Shared instructions for every coding agent. Agent-specific additions go in that 
 
 - **Trivial change** (one line or a typo): do it directly. No question, no plan.
 - **Every other task** (any non-trivial repo change, one file included; unknown-cause bugs too): before
-  editing, ask one `AskUserQuestion` with two questions (ADR 0084):
+  editing, ask one `AskUserQuestion` with up to two questions (ADR 0084, 0086):
   1. **Continuar** (the order is enough: go) · **Encuesta** (short interview, then a short plan).
      Recommend Continuar when the order settles scope and behavior; Encuesta when a criterion it leaves open
      would change behavior, scope, data or UI.
-  2. **Continuar** (the main session does the work) · **Orquestar** (one lead per task branch and repo, as a
-     separate session in its worktree with that repo's skills; several branches run in parallel; each lead
-     may start its own `worker` and `scout`). Recommend Orquestar only for more than one task branch or repo;
-     Continuar otherwise: the main session has the context. Picking Orquestar loads the fixed procedure
-     (ADR 0039). Work that depends on a contract (the front of a ticket whose back defines it) starts when
+  2. Only when the task touches more than one repo: **Continuar** (the main session does the work) ·
+     **Orquestar** (one lead per task branch and repo, as a separate session in its worktree with that repo's
+     skills, in parallel; each lead may start its own `worker` and `scout`); recommend Orquestar. A single-repo
+     task, however many branches, never gets this question: the main session does the work. Picking Orquestar
+     loads the fixed procedure (ADR 0039). Work that depends on a contract (the front of a ticket whose back defines it) starts when
      that contract is committed.
 
   Recommended option first, marked "(Recomendado)" with one short line of why (ADR 0069); descriptions stay
