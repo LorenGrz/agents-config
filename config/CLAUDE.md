@@ -21,7 +21,8 @@ AGENTS.md index say which. Where skills overlap, one default per task:
 
 ## Workflow lanes
 
-- The two lane questions go in one `AskUserQuestion`, recommended option first (ADR 0069, 0084);
+- The lane questions go in one `AskUserQuestion`, recommended option first (ADR 0069, 0084); the
+  Continuar/Orquestar one only when the task touches more than one repo (ADR 0086);
   `lane-guard.sh` checks that each offers both options (Continuar/Encuesta, Continuar/Orquestar) and puts the
   recommended one first. Encuesta needs no plan mode and loads no skill.
 - Picking Orquestar makes the `orquestar.sh` hook inject the procedure: leads are separate sessions (Orca
