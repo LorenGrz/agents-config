@@ -11,6 +11,8 @@
 set -uo pipefail
 
 payload="$(cat)"
+# Corre después de cada Bash: sin mencionar el script se va antes de jq (en Git Bash, un shim de bash; ADR 0080).
+[[ "$payload" == *pr-screenshots.mjs* ]] || { echo '{}'; exit 0; }
 cmd="$(jq -r '.tool_input.command // empty' <<<"$payload" 2>/dev/null)"
 [[ "$cmd" == *pr-screenshots.mjs* && "$cmd" != *--login* ]] || { echo '{}'; exit 0; }
 [ -z "$(jq -r '.agent_type // empty' <<<"$payload")" ] || { echo '{}'; exit 0; }

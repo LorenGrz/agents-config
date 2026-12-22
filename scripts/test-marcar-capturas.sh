@@ -58,6 +58,13 @@ check "--login stays silent" '[ -z "$(ran "node pr-screenshots.mjs --login --url
 check "subagents stay silent" '[ -z "$(ran "node pr-screenshots.mjs --out $T/abs" "$T" worker)" ]'
 check "missing --out folder stays silent" '[ -z "$(ran "node pr-screenshots.mjs --out $T/no-existe")" ]'
 check "no marker installed stays silent" '[ -z "$(jq -n --arg c "node pr-screenshots.mjs --out $T/abs" "{tool_input:{command:\$c}}" | HOME="$T/vacio" MARCAR_CAPTURAS= bash "$HOOK" | jq -r ".hookSpecificOutput.additionalContext // empty")" ]'
+case "${OSTYPE:-}" in msys* | cygwin*)
+  # Git Bash: a command that is not pr-screenshots.mjs leaves before jq (a bash shim there, ADR 0080)
+  mkdir -p "$T/shim"; printf '#!/usr/bin/env bash\necho x >>"%s/shim.log"\nexec jq.exe -b "$@"\n' "$T" >"$T/shim/jq"; chmod +x "$T/shim/jq"
+  out="$(printf '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}' | PATH="$T/shim:$PATH" bash "$HOOK")"
+  check "Windows: other commands answer {} without calling jq" '[ "$out" = "{}" ] && [ ! -e "$T/shim.log" ]'
+  ;;
+esac
 check "settings.base.json wires the hook in PostToolUse (Bash)" 'jq -e ".hooks.PostToolUse[] | select(.matcher == \"Bash\") | .hooks[].command | select(test(\"marcar-capturas.sh\"))" "$HUB/config/settings.base.json" >/dev/null'
 
 echo "$pass ok, $failn failed"
