@@ -9,6 +9,8 @@
 set -uo pipefail
 
 input="$(cat 2>/dev/null || true)"
+# Git Bash: jq is a bash shim that runs jq.exe -b (ADR 0080); calling jq.exe -b directly saves one bash per call.
+case "${OSTYPE:-}" in msys* | cygwin*) command -v jq.exe >/dev/null 2>&1 && jq() { jq.exe -b "$@"; } ;; esac
 # Every field in one jq run: this hook runs before every Bash call, and on Windows each process costs ~0.1 s.
 IFS=$'\x1f' read -r -d '' agent event cwd sid tool cmd prompt < <(jq -j '[.agent_type, .hook_event_name, .cwd,
   .session_id, .tool_name, .tool_input.command, .prompt] | map(. // "" | tostring) | join("\u001f"), "\u0000"' \

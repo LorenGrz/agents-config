@@ -55,6 +55,15 @@ check "Jira key in a prompt (lowercased) -> jira-usage" 'prompt "mirá el ticket
 check "plugin shortcut: unknown-cause bug -> diagnosing-bugs" 'prompt "no sé por qué falla el login" "$W/plain" | grep -q "diagnosing-bugs"'
 check "plugin shortcut: design before building -> grilling, spec in .scratch/" 'out="$(prompt "diseñemos el módulo de pagos" "$W/plain")"; grep -q "mattpocock-skills:grilling" <<<"$out" && grep -q ".scratch/" <<<"$out"'
 
+case "${OSTYPE:-}" in msys* | cygwin*)
+  # Git Bash: the router calls jq.exe itself, not the bash shim ~/.local/bin/jq (one bash spawn per call, ADR 0080)
+  mkdir -p "$W/shim"; printf '#!/usr/bin/env bash\necho x >>"%s/shim.log"\nexec jq.exe -b "$@"\n' "$W" >"$W/shim/jq"; chmod +x "$W/shim/jq"
+  out="$(jq -n --arg c "$W" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git push origin x"},cwd:$c,session_id:"sshim"}' \
+    | PATH="$W/shim:$PATH" bash "$ROUTER")"
+  check "Windows: routes without the jq shim" 'grep -q "github-usage" <<<"$out" && [ ! -e "$W/shim.log" ]'
+  ;;
+esac
+
 # --- hook: organization replacement skills (router copied into a temp hub; HUB is derived from its location)
 OH="$W/orghub"; mkdir -p "$OH/config/hooks" "$OH/scripts" "$OH/organizations/acme/skills/acme-github"
 cp "$HUB/config/hooks/intent-router.sh" "$OH/config/hooks/"; cp "$HUB/config/intents.json" "$OH/config/"; cp "$HUB/scripts/orgs.sh" "$OH/scripts/"
