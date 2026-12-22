@@ -21,13 +21,14 @@ git clone https://github.com/LorenGrz/agents-config ~/projects/agents-config
 `--org <name> <git-url>`; detalle en [config/README.md](config/README.md). También podés pedir «instalá este repo»
 en una sesión abierta en el clon (skill `agents-config-setup`).
 
-Requisitos: bash 4+, `jq` y GNU sed/awk/xargs/tar (macOS: `brew install bash gnu-sed gawk findutils gnu-tar`).
+Requisitos: bash 4+, `jq`, `node` y GNU sed/awk/xargs/tar (macOS: `brew install bash gnu-sed gawk findutils gnu-tar`).
 
 Windows ([ADR 0080](docs/decisions/0080-windows-git-bash.md)): se instala y corre desde Git Bash (Git for Windows
 trae bash y las herramientas GNU). Además:
 
 ```powershell
 winget install --exact --id jqlang.jq     # después, abrir una terminal nueva
+winget install --exact --id OpenJS.NodeJS.LTS  # hooks de plugins (ADR 0085); install.sh avisa si falta
 start ms-settings:developers             # activar el Modo desarrollador: symlinks sin admin
 ```
 

@@ -11,6 +11,8 @@
 set -uo pipefail
 
 payload="$(cat)"
+# Corre después de cada Bash: sin mencionar el script se va antes de jq (en Git Bash, un shim de bash; ADR 0080).
+[[ "$payload" == *pr-screenshots.mjs* ]] || { echo '{}'; exit 0; }
 cmd="$(jq -r '.tool_input.command // empty' <<<"$payload" 2>/dev/null)"
 [[ "$cmd" == *pr-screenshots.mjs* && "$cmd" != *--login* ]] || { echo '{}'; exit 0; }
 [ -z "$(jq -r '.agent_type // empty' <<<"$payload")" ] || { echo '{}'; exit 0; }
@@ -22,28 +24,32 @@ fi
 [ -n "$marcador" ] && [ -x "$marcador" ] || { echo '{}'; exit 0; }
 
 cwd="$(jq -r '.cwd // empty' <<<"$payload")"
-dir="$(python3 - "$cmd" "${cwd:-$PWD}" <<'PY'
-import os, re, shlex, sys
-cmd, cwd = sys.argv[1], sys.argv[2]
-try:
-    toks = shlex.split(cmd, posix=True)
-except ValueError:
-    toks = cmd.split()
-base, out = cwd, None
-for i, t in enumerate(toks):
-    if t == 'cd' and i + 1 < len(toks):
-        base = os.path.join(base, os.path.expanduser(toks[i + 1]))
-    if t.startswith('pr-screenshots.mjs') or t.endswith('/pr-screenshots.mjs'):
-        break
-for i, t in enumerate(toks):
-    if t == '--out' and i + 1 < len(toks):
-        out = toks[i + 1]
-    elif t.startswith('--out='):
-        out = t[6:]
-out = os.path.expanduser(os.path.expandvars(out or 'pr-screenshots'))
-print(os.path.normpath(os.path.join(base, out)))
-PY
-)"
+# Bash puro, sin python3 ni node: en Windows python3 suele ser el stub de la Store y node no entiende las
+# rutas de Git Bash (/c/..., /tmp/...). xargs separa como el shell: respeta comillas y, como shlex, toma la barra
+# invertida como escape (una ruta C:\x sin comillas pierde la barra) (ADR 0085).
+toks=()
+if words="$(printf '%s' "$cmd" | xargs printf '%s\n' 2>/dev/null)"; then
+  mapfile -t toks <<<"$words"
+else
+  read -ra toks -d "" <<<"$cmd"  # comillas sin cerrar: separa por espacios y saltos de línea, como el fallback de shlex
+fi
+base="${cwd:-$PWD}" out=""
+for ((i = 0; i < ${#toks[@]}; i++)); do
+  if [ "${toks[i]}" = cd ] && [ $((i + 1)) -lt ${#toks[@]} ]; then
+    d="${toks[i + 1]/#\~/$HOME}"
+    case "$d" in /* | [A-Za-z]:*) base="$d" ;; *) base="$base/$d" ;; esac
+  fi
+  case "${toks[i]}" in pr-screenshots.mjs* | */pr-screenshots.mjs) break ;; esac
+done
+for ((i = 0; i < ${#toks[@]}; i++)); do
+  case "${toks[i]}" in
+    --out) [ $((i + 1)) -lt ${#toks[@]} ] && out="${toks[i + 1]}" ;;
+    --out=*) out="${toks[i]#--out=}" ;;
+  esac
+done
+# shortcut: de las variables solo expande $HOME; si un --out usa otra, sumarla acá.
+out="${out:-pr-screenshots}"; out="${out/#\~/$HOME}"; out="${out//\$\{HOME\}/$HOME}"; out="${out//\$HOME/$HOME}"
+case "$out" in /* | [A-Za-z]:*) dir="$out" ;; *) dir="$base/$out" ;; esac
 [ -d "$dir" ] || { echo '{}'; exit 0; }
 
 subir=() iguales=() fallas=()

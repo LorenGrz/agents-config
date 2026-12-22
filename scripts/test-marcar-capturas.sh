@@ -9,6 +9,8 @@ pass=0; failn=0
 check() { if eval "$2"; then pass=$((pass + 1)); echo "ok   $1"; else failn=$((failn + 1)); echo "FAIL $1"; fi; }
 
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# En Git Bash, la ruta en forma C:/...: los .exe nativos (jq) convierten /tmp/... y la comparación no coincidiría.
+T="$(cd "$T" && { pwd -W 2>/dev/null || pwd; })"
 # Stub: same bytes -> sin-cambios; otherwise writes the .marcado/.completa files like the real one.
 cat > "$T/marcar" <<'EOF'
 #!/usr/bin/env bash
@@ -38,6 +40,15 @@ seed "$T/rel/shots"
 out="$(ran "cd $T/rel && node pr-screenshots.mjs --path / --out shots" /nowhere)"
 check "relative --out after cd resolves against the cd" '[[ "$out" == *"$T/rel/shots/after-cambia.marcado.png"* ]]'
 
+seed "$T/con espacio"
+out="$(ran "node pr-screenshots.mjs --path / --out \"$T/con espacio\"")"
+check "quoted --out with a space is one path" '[[ "$out" == *"$T/con espacio/before-cambia.marcado.png"* ]]'
+
+seed "$T/multi/shots"
+out="$(ran "# don't forget
+cd $T/multi && node pr-screenshots.mjs --path / --out shots")"
+check "multi-line command with an unmatched quote still finds cd and --out" '[[ "$out" == *"$T/multi/shots/before-cambia.marcado.png"* ]]'
+
 seed "$T/pr-screenshots"
 out="$(ran "node ~/x/pr-screenshots.mjs --path /")"
 check "without --out uses pr-screenshots/ in the session cwd" '[[ "$out" == *"$T/pr-screenshots/before-cambia.marcado.png"* ]]'
@@ -47,6 +58,13 @@ check "--login stays silent" '[ -z "$(ran "node pr-screenshots.mjs --login --url
 check "subagents stay silent" '[ -z "$(ran "node pr-screenshots.mjs --out $T/abs" "$T" worker)" ]'
 check "missing --out folder stays silent" '[ -z "$(ran "node pr-screenshots.mjs --out $T/no-existe")" ]'
 check "no marker installed stays silent" '[ -z "$(jq -n --arg c "node pr-screenshots.mjs --out $T/abs" "{tool_input:{command:\$c}}" | HOME="$T/vacio" MARCAR_CAPTURAS= bash "$HOOK" | jq -r ".hookSpecificOutput.additionalContext // empty")" ]'
+case "${OSTYPE:-}" in msys* | cygwin*)
+  # Git Bash: a command that is not pr-screenshots.mjs leaves before jq (a bash shim there, ADR 0080)
+  mkdir -p "$T/shim"; printf '#!/usr/bin/env bash\necho x >>"%s/shim.log"\nexec jq.exe -b "$@"\n' "$T" >"$T/shim/jq"; chmod +x "$T/shim/jq"
+  out="$(printf '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}' | PATH="$T/shim:$PATH" bash "$HOOK")"
+  check "Windows: other commands answer {} without calling jq" '[ "$out" = "{}" ] && [ ! -e "$T/shim.log" ]'
+  ;;
+esac
 check "settings.base.json wires the hook in PostToolUse (Bash)" 'jq -e ".hooks.PostToolUse[] | select(.matcher == \"Bash\") | .hooks[].command | select(test(\"marcar-capturas.sh\"))" "$HUB/config/settings.base.json" >/dev/null'
 
 echo "$pass ok, $failn failed"

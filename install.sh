@@ -165,6 +165,12 @@ SHIM
     fi
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note:    add ~/.local/bin to PATH before jq's folder" >&2 ;; esac
     export PATH="$HOME/.local/bin:$PATH"
+    # Hooks de plugins (ponytail, codex) corren con node. Un node bajo WindowsApps es un atajo de la Store, no
+    # Node: cuenta como faltante. Solo avisa: sin node esos hooks fallan, pero el resto del setup sirve (ADR 0085).
+    case "$(command -v node 2>/dev/null || true)" in
+      "" | */WindowsApps/*) echo "Windows: node not found; plugin hooks need it (winget install --exact --id OpenJS.NodeJS.LTS)." >&2 ;;
+      *) echo "ok:      node ($(command -v node))" ;;
+    esac
     ;;
 esac
 
