@@ -15,6 +15,8 @@
 # a worktree and holds only build caches is deleted; an Orca entry <repo>-* whose folder is gone is removed.
 # Also (ADR 0079): a local branch with no worktree, no commits outside the base, no origin/<branch> and a reflog
 # untouched for 24 h is deleted (left behind when a worktree with no commits is removed by hand).
+# Also: a merged worktree kept for uncommitted changes is reported; a worktree whose folder lost its .git
+# (prunable) is pruned, and the empty folder it leaves is deleted.
 #
 # Usage (hook): reads the SessionStart JSON on stdin (`cwd`), prints additionalContext when it deleted something.
 #   worktree-cleanup.sh --cwd <dir> [--dry-run]   manual run: plain-text summary; --dry-run only lists.
@@ -98,6 +100,12 @@ leftovers() {
     [ -d "$d" ] && [ ! -L "$d" ] && [ ! -e "$d/.git" ] || continue
     grep -qxF "$d" <<<"$registered" && continue
     case "$cwd_real/" in "$d"/*) continue ;; esac
+    # Vacía (lo que queda de un worktree borrado a medias): rmdir falla solo si algo la usa, también en Windows.
+    if [ -z "$(ls -A "$d" 2>/dev/null)" ]; then
+      if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): borraría $d (carpeta vacía)"); continue; fi
+      rmdir "$d" 2>/dev/null && lines+=("worktree-cleanup: borré $d (carpeta vacía, ya no era worktree)")
+      continue
+    fi
     prune=(); for c in $CACHES; do prune+=(-path "$d/$c" -o); done
     # sin find (o si falla) no se borra: una salida vacía por error parecería una carpeta sin nada
     f="$(find "$d" \( "${prune[@]}" -false \) -prune -o ! -type d -print -quit 2>/dev/null)" || continue
@@ -147,6 +155,14 @@ clean_repo() {
   main="$(printf '%s\n' "$porcelain" | sed -n '1s/^worktree //p')"
   [ -n "$main" ] || return 0
   prefixes+=("$main-")
+  # Un worktree cuya carpeta perdió su .git queda «prunable» para siempre: git lo olvida y leftovers borra la carpeta.
+  if grep -q '^prunable' <<<"$porcelain"; then
+    if [ "$dry" -eq 1 ]; then
+      lines+=("worktree-cleanup (dry-run): correría git worktree prune en $main (worktrees que perdieron su .git)")
+    elif git -C "$main" worktree prune >/dev/null 2>&1; then
+      porcelain="$(git -C "$any" worktree list --porcelain 2>/dev/null)" || return 0
+    fi
+  fi
 
   # one record per blank-line-separated block; the first block is the main worktree
   local -a recs=()
@@ -167,9 +183,9 @@ clean_repo() {
     case "$branch" in main|master|dev|develop) continue ;; esac
     # never the worktree that holds the session
     case "$cwd_real/" in "$path"/*) continue ;; esac
-    # a. dirty: not touched
-    [ -z "$(git -C "$path" status --porcelain 2>/dev/null)" ] || continue
-    local json num oid mbase head reason=""
+    # a. dirty: not touched (if it is merged, it is reported below)
+    local json num oid mbase head reason="" dirty
+    dirty="$(git -C "$path" status --porcelain 2>/dev/null)"
     head="$(git -C "$path" rev-parse HEAD 2>/dev/null)" || continue
     # b. merged PR whose head is what is checked out here, or with nothing outside the PR's base (ADR 0075)
     if [ -n "$branch" ] && [ -n "$slug" ] && json="$(gh_merged "$slug" "$branch" 2>/dev/null)"; then
@@ -184,6 +200,11 @@ clean_repo() {
       && git -C "$path" merge-base --is-ancestor "$head" "$base" 2>/dev/null \
       && ! grep -qxF "$head" <<<"$firstparent"; then
       reason="mergeada en $base"
+    fi
+    if [ -n "$dirty" ]; then
+      # Mergeado pero con cambios: no se pierde nada sin avisar; se nombran hasta 3 archivos (p. ej. el AGENTS.md de next dev).
+      [ -n "$reason" ] && lines+=("worktree-cleanup: no borré $path (rama $branch, $reason): tiene cambios sin commitear ($(printf '%s\n' "$dirty" | cut -c4- | head -n3 | paste -sd ' ' -))")
+      continue
     fi
     if [ -z "$reason" ]; then
       # Sin PR mergeado (o sin rama): solo se avisa, Loren decide si terminó (ADR 0075).
