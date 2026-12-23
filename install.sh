@@ -438,6 +438,13 @@ echo
 echo "== settings.json merge =="
 SETTINGS="$CLAUDE_DIR/settings.json"
 BASE="$HUB/config/settings.base.json"
+case "${OSTYPE:-}" in
+  msys* | cygwin*)  # la base de Windows: settings.base.json con los cambios de settings.windows.jq
+    BASE="$(mktemp)"
+    jq -f "$HUB/config/settings.windows.jq" "$HUB/config/settings.base.json" >"$BASE"
+    echo "ok:      windows base (config/settings.windows.jq)"
+    ;;
+esac
 
 if [ ! -f "$SETTINGS" ]; then
   echo "create:  $SETTINGS"
@@ -492,6 +499,7 @@ else
     fi
   fi
 fi
+[ "$BASE" = "$HUB/config/settings.base.json" ] || rm -f "$BASE"
 
 # .scratch/ (ADR 0052): the local issue tracker of Matt Pocock's skills, never committed. One line in git's
 # global ignore file (core.excludesFile, or git's default ${XDG_CONFIG_HOME:-~/.config}/git/ignore), added once.

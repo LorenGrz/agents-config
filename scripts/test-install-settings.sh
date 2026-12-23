@@ -10,6 +10,9 @@ run() { env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL -u CLAUDE_DIR -u CODEX_DIR -
         HOME="$W/home" bash "$HUB/install.sh" --profile _template "$@" 2>&1; }
 S="$W/home/.claude/settings.json"
 BASE="$HUB/config/settings.base.json"
+case "${OSTYPE:-}" in  # Windows installs its own base (ADR 0080)
+  msys* | cygwin*) jq -f "$HUB/config/settings.windows.jq" "$BASE" >"$W/base.json"; BASE="$W/base.json" ;;
+esac
 FOREIGN='bash ~/.orca/agent-hooks/claude-hook.sh'
 STALE='bash ~/.claude/hooks/removed-from-hub.sh'
 NEAR='bash ~/.orca/.claude/hooks/look-alike.sh' # mentions .claude/hooks but is not the installed folder
