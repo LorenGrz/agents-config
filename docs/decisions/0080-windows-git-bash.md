@@ -48,6 +48,12 @@ del PATH.
 - Generados (2026-12-16): `gen-plugin.sh --check` y `gen-intents.sh --check` comparan sin los CR, porque el
   checkout de Windows tiene CRLF y fallaban sobre `master` limpio; con `core.hooksPath .githooks` (README) el
   pre-commit los corre y frenaba todo commit.
+- Here-strings (2026-12-23): el bash de Git se cuelga con un `<<<` de entre 65536 y unos 65650 bytes, porque lo
+  escribe entero en un pipe antes de lanzar al lector y en ese rango no entra. La lista de worktrees de Orca llegó a
+  65565 bytes y `worktree-cleanup.sh` trabó el arranque de las sesiones. `install.sh`, en Windows, aplica
+  `config/settings.windows.jq` sobre `settings.base.json`: `BASH_COMPAT=5.0` en `env`, con el que bash usa un archivo
+  temporal (unos 5 ms más por here-string), y 60 s de `timeout` en los hooks de SessionStart. Un script que no corre
+  Claude Code (stack-sync desde Orca) no recibe esa variable.
 
 ## Consecuencias
 
