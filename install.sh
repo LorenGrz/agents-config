@@ -10,7 +10,7 @@
 #   the hub itself was cloned to ~/.agents/skills.
 # - Runs sync.sh to (re)build the flat ~/.claude/skills mirror.
 # - Merges config/settings.base.json into ~/.claude/settings.json (jq):
-#     * statusLine / model / effortLevel / advisorModel: base wins (full overwrite); modelSettings: deep
+#     * statusLine / model / effortLevel: base wins (full overwrite); modelSettings: deep
 #       merge, base wins on the keys it defines.
 #     * hooks: base entries + the existing commands that run no hub hook (other tools',
 #       e.g. Orca's) kept after them; existing hub commands are replaced (ADR 0038).
@@ -470,7 +470,6 @@ else
     | $cur
     | .model = $base.model
     | .effortLevel = $base.effortLevel
-    | (if $base.advisorModel then .advisorModel = $base.advisorModel else . end)
     | .modelSettings = ((.modelSettings // {}) * ($base.modelSettings // {}))
     | .hooks = (reduce (($bh | keys_unsorted[]), ($ch | keys_unsorted[])) as $e ({};
         if has($e) then . else .[$e] = (($bh[$e] // []) + [($ch[$e] | if type == "array" then .[] else empty end) | foreign_part]) end)
