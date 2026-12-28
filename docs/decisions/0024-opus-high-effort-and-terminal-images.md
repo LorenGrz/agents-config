@@ -3,6 +3,9 @@
 Estado: aceptado (2026-11-10). Reemplaza el esfuerzo medio de
 [0018](0018-opus-medium-default-reasoner-high.md) (`model: opus` y `reasoner` en alto siguen).
 
+> Ajustado el 2026-12-28, pedido por Loren: `CLAUDE_CODE_FORCE_TERMINAL_IMAGES` sale de `settings.base.json`; se define en
+> cada máquina que la necesite. `install.sh` no toca el valor que ya haya.
+
 ## Contexto
 
 La base decía esfuerzo medio y cada `install.sh` bajaba el `high` que usa el dueño. Dentro de tmux (caolg)

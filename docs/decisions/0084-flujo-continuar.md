@@ -38,6 +38,8 @@ repos personales, push, PR y merge sin preguntar.
   typecheck del CI y solo los tests de los módulos tocados; la suite entera la corre el CI remoto, y en un repo personal
   se mergea cuando ese CI está en verde. En Windows cada proceso cuesta unos 160 ms y las suites en bash abren miles: cuatro
   suites de este repo no terminaron en 280 s corriendo a la vez.
+- **Ajuste del 2026-12-28**, pedido por Loren: `advisorModel` sale de `settings.base.json` y del merge de `install.sh`. El
+  advisor se activa por máquina, y la instalación deja el valor que ya haya.
 
 ## Consecuencias
 

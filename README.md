@@ -52,7 +52,7 @@ recomendada primero (`lane-guard.sh` lo impone; ADR 0084):
 | 1 | **Continuar** (la orden alcanza) · **Encuesta** (preguntas de lo que no se deduce y plan corto) |
 | 2 | Solo si la tarea toca más de un repo (ADR 0086): **Continuar** (la sesión principal hace el trabajo) · **Orquestar** (un líder por rama y repo) |
 
-- **Sesión principal**: hace el trabajo con todo el contexto. Consulta al advisor cuando una decisión es cara de errar.
+- **Sesión principal**: hace el trabajo con todo el contexto. Consulta al advisor, si está activado, cuando una decisión es cara de errar.
 - **Tests**: pocos tests unitarios del comportamiento que cambió; después el CI del repo una vez en local.
 - **Cierre**: en un repo personal, push, PR y merge enseguida, sin preguntar; en un repo de una org, su política.
 - **Líder** (con Orquestar): una sesión en cada repo, con sus skills; puede lanzar `worker` y `scout` y commitea en la rama.

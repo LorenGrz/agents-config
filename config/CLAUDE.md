@@ -28,7 +28,7 @@ AGENTS.md index say which. Where skills overlap, one default per task:
 - Picking Orquestar makes the `orquestar.sh` hook inject the procedure: leads are separate sessions (Orca
   `worker-start`, T3 Code `t3_thread_launch`), never subagents of the main session, and their worktrees get
   their CLAUDE.md imports approved first with `scripts/approve-claude-imports.sh`.
-- The advisor (`advisorModel`, profile "Model routing") is the main session's: consult it when a decision is
+- The advisor, when it is on (`advisorModel`, set per machine), is the main session's: consult it when a decision is
   costly to get wrong or the work is stuck, not by routine. Subagents never call it (ADR 0061).
 
 ## Agent Routing

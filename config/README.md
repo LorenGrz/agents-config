@@ -23,7 +23,7 @@ en `~/.claude/` y `~/.codex/`, combinados con tu perfil (`<repo>` es donde clona
 
 `install.sh` además mergea `settings.base.json` en `~/.claude/settings.json` (siempre con backup antes):
 
-- `statusLine`, `model`, `effortLevel` y `advisorModel`: gana la base. `modelSettings`: merge profundo, la base gana en las
+- `statusLine`, `model` y `effortLevel`: gana la base. `advisorModel` no lo toca: es de cada máquina. `modelSettings`: merge profundo, la base gana en las
   claves que define.
 - `hooks`: quedan las entradas de la base y, después de ellas en su evento, las que ya tenías y no corren un
   hook del hub (las de otra herramienta, como Orca). Una entrada es del hub si un comando suyo corre un script

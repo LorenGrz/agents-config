@@ -291,9 +291,5 @@
       }
     }
   },
-  "theme": "dark",
-  "env": {
-    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1"
-  },
-  "advisorModel": "fable"
+  "theme": "dark"
 }

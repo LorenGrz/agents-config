@@ -21,7 +21,9 @@ count() { jq --arg e "$1" --arg c "$2" '[(.hooks[$e] // [])[] | select(any((.hoo
 
 run >/dev/null
 check "a fresh HOME gets the base hooks" 'jq -e --slurpfile b "$BASE" ".hooks == \$b[0].hooks" "$S" >/dev/null'
-check "a fresh HOME gets the base advisor (ADR 0084)" 'jq -e --slurpfile b "$BASE" ".advisorModel == \$b[0].advisorModel and .advisorModel != null" "$S" >/dev/null'
+check "a fresh HOME gets no advisor and no forced images (ADR 0024, 0084)" 'jq -e ".advisorModel == null and .env.CLAUDE_CODE_FORCE_TERMINAL_IMAGES == null" "$S" >/dev/null'
+jq '.advisorModel = "mine" | .env.CLAUDE_CODE_FORCE_TERMINAL_IMAGES = "0"' "$S" >"$S.tmp" && mv "$S.tmp" "$S"; run >/dev/null
+check "the machine's own advisor and forced images are kept (ADR 0024, 0084)" 'jq -e ".advisorModel == \"mine\" and .env.CLAUDE_CODE_FORCE_TERMINAL_IMAGES == \"0\"" "$S" >/dev/null'
 GI="$W/home/.config/git/ignore"
 check "a fresh HOME gets .scratch/ in git's global ignore (ADR 0052)" '[ "$(grep -cxF ".scratch/" "$GI")" -eq 1 ]'
 printf 'node_modules/' >"$GI"; run >/dev/null; run >/dev/null
