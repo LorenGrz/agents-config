@@ -14,7 +14,8 @@
 # server), y Windows no deja leer el directorio de trabajo de otro proceso. Ahí cuenta como "adentro" un proceso de
 # MSYS con el cwd adentro (por /proc) o un proceso nativo cuya línea de comandos nombra la carpeta (un dev server
 # corre node_modules/... de adentro). Todo se maneja por PID de Windows y se frena con taskkill. Si no se puede
-# listar, se responde que hay algo corriendo: ante la duda no se borra.
+# listar, se responde que hay algo corriendo: ante la duda no se borra. Un `node dist/index.js` con el cwd adentro no
+# nombra la carpeta: --listar además la renombra y la vuelve a su nombre, que en Windows falla si algo la usa (ADR 0087).
 set -uo pipefail
 
 listar=0
@@ -24,8 +25,8 @@ case "${OSTYPE:-}" in msys* | cygwin*) win=1 ;; esac  # Git Bash; $OSTYPE needs 
 dir=$(cd "${ORCA_WORKTREE_PATH:-${1:-$PWD}}" 2>/dev/null && pwd -P) || { echo "worktree-frenar: no existe la ruta" >&2; exit 1; }
 # En Windows, además, la ruta como la escriben git y los procesos nativos (C:/x/y), no como la ve bash (/c/x/y)
 windir=""; [ $win -eq 1 ] && windir=$(cd "$dir" && pwd -W)
-gitdir=$(git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null) || exit 0
-if [ "$gitdir" = "$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)" ]; then
+gitdir=$(git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null) || { [ $listar -eq 1 ] || exit 0; gitdir=""; }
+if [ -n "$gitdir" ] && [ "$gitdir" = "$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)" ]; then
   echo "worktree-frenar: $dir es el worktree principal, no lo toco" >&2
   exit 1
 fi
@@ -87,6 +88,15 @@ adentro() {
   fi
   return 0
 }
+# en_uso: Windows no deja renombrar una carpeta que es el cwd de un proceso. Si no se puede volver al nombre original en
+# el primer intento (algo la abrió en el medio), se insiste.
+en_uso() {
+  local prueba="$dir.en-uso-$$"
+  mv -T "$dir" "$prueba" 2>/dev/null || return 0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do mv -T "$prueba" "$dir" 2>/dev/null && return 1; sleep 0.5; done
+  echo "worktree-frenar: $dir quedó como $prueba, no pude devolverle el nombre" >&2
+  return 0
+}
 mostrar() {
   if [ $win -eq 1 ]; then
     for pid in $1; do echo "  $pid $(tasklist //FI "PID eq $pid" //FO CSV //NH 2>/dev/null | cut -d, -f1 | tr -d '"\r')"; done
@@ -108,7 +118,10 @@ frenar() {
 }
 
 pids=$(adentro | sort -u); [ $? -eq 2 ] && { echo "worktree-frenar: no pude listar los procesos de $dir; no se borra" >&2; exit 1; }
-[ -z "$pids" ] && exit 0
+if [ -z "$pids" ]; then
+  if [ $listar -eq 1 ] && [ $win -eq 1 ] && en_uso; then echo "worktree-frenar: algo usa $dir (Windows no la deja renombrar)"; exit 1; fi
+  exit 0
+fi
 if [ $listar -eq 1 ]; then
   echo "worktree-frenar: corre algo en $dir:"; mostrar "$pids"; exit 1
 fi

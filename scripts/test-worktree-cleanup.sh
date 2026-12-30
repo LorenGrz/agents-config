@@ -155,12 +155,7 @@ check "merged PR with an own commit after it: kept" '[ -d "$R-feat-own" ] && has
 check "Orca is asked to remove it first" 'grep -q "worktree rm --worktree path:${R/#$W/$WG}-feat-after" "$FAKE_ORCA_LOG"'
 check "a detached worktree with nothing of its own, 24 h idle: reported, not deleted" '[ -d "$R-verif-old" ] && grep -q "verif-old (sin rama) no tiene nada fuera de origin/main y lleva 24 h sin uso" <<<"$out"'
 check "the same, but fresh: neither deleted nor reported" '[ -d "$R-verif-new" ] && ! grep -q verif-new <<<"$out"'
-if [ $win -eq 0 ]; then
-  check "a leftover folder with only caches: deleted" '[ ! -e "$R-old" ] && grep -q "borré .*repo-a-old (ya no era worktree" <<<"$out"'
-else  # no way to see a native process inside it: kept, like on macOS
-  check "Windows: a leftover folder with only caches: kept and reported" '[ -d "$R-old" ] && grep -q "no borré .*repo-a-old (solo caché): tiene procesos" <<<"$out"'
-  rm -rf "$R-old"
-fi
+check "a leftover folder with only caches: deleted" '[ ! -e "$R-old" ] && grep -q "borré .*repo-a-old (ya no era worktree" <<<"$out"'
 check "a leftover folder with a file of its own: kept" '[ -f "$R-keep/notas.txt" ] && ! grep -q "repo-a-keep" <<<"$out"'
 check "a stale Orca entry of this repo: removed from Orca" 'grep -q "worktree rm --worktree path:$R-gone" "$FAKE_ORCA_LOG" && grep -q "quité de Orca .*repo-a-gone" <<<"$out"'
 check "an Orca entry of another folder, or one that exists: not touched" '! grep -q "path:$W/other-gone" "$FAKE_ORCA_LOG" && ! grep -q "path:$R-verif-new" "$FAKE_ORCA_LOG"'
@@ -179,6 +174,26 @@ out="$(bash "$HOOK" --cwd "$R" --dry-run)"
 check "prunable: --dry-run only says it would prune" 'git -C "$R" worktree list --porcelain | grep -q "^prunable" && [ -d "$R-feat-lost" ] && grep -q "correría git worktree prune" <<<"$out"'
 out="$(bash "$HOOK" --cwd "$R")"
 check "prunable: pruned and its empty folder deleted" '! git -C "$R" worktree list --porcelain | grep -q "^prunable" && [ ! -e "$R-feat-lost" ] && grep -q "borré .*feat-lost (carpeta vacía" <<<"$out"'
+
+# --- ADR 0087: a delete that stopped halfway is finished when nothing in it is only there
+H="$W/r4/repo-h"; mkrepo "$H"; mkdir -p "$H/src"; echo uno >"$H/src/a.ts"; echo dos >"$H/b.ts"
+git -C "$H" add -A; git -C "$H" commit -q -m files; push_main "$H"; echo CLAVE=1 >"$H/.env"
+half() { mkwt "$H" "$1"; merged "$1" "$(head_of "$H-$1")" "$2"; rm "$H-$1/b.ts"; mkdir -p "$H-$1/node_modules/x"; echo m >"$H-$1/node_modules/x/i.js"; cp "$H/.env" "$H-$1/"; }
+half medias 81; half propio 82; echo nota >"$H-propio/notas.txt"; half editado 83; echo tres >"$H-editado/src/a.ts"
+for d in resto resto-crlf resto-propio resto-vivo; do mkdir -p "$H-$d/src" "$H-$d/node_modules"; echo uno >"$H-$d/src/a.ts"; cp "$H/.env" "$H-$d/"; done
+printf 'uno\r\n' >"$H-resto-crlf/src/a.ts"; git -C "$H" config core.autocrlf true; echo CLAVE=2 >"$H-resto-propio/.env"
+if [ $win -eq 1 ]; then (cd "$H-resto-vivo" && exec ping.exe -n 60 127.0.0.1 >/dev/null) & else (cd "$H-resto-vivo" && exec sleep 60) & fi
+busy=$!; sleep 0.5
+out="$(bash "$HOOK" --cwd "$H" --dry-run)"
+check "half: --dry-run deletes nothing" '[ -d "$H-medias" ] && [ -d "$H-resto" ] && grep -q "borraría .*repo-h-medias (rama medias, PR #81 mergeado, borrado a medias)" <<<"$out"'
+out="$(bash "$HOOK" --cwd "$H")"
+check "half: a merged worktree with only deleted files is finished" '[ ! -e "$H-medias" ] && ! has_branch "$H" medias && grep -q "borré .*repo-h-medias" <<<"$out"'
+check "half: one with a file of its own, or an edited one, is kept and reported" '[ -f "$H-propio/notas.txt" ] && [ -f "$H-editado/src/a.ts" ] && has_branch "$H" propio && [ "$(grep -c "no borré .*\(propio\|editado\) .*sin commitear" <<<"$out")" = 2 ]'
+check "leftover: a folder whose files are all in the base, or like the main .env, is deleted" '[ ! -e "$H-resto" ] && grep -q "borré .*repo-h-resto (ya no era worktree, todo lo que tiene ya está en origin/main)" <<<"$out"'
+check "leftover: the same with Windows line endings" '[ ! -e "$H-resto-crlf" ]'
+check "leftover: one with a different .env is kept and reported" '[ -f "$H-resto-propio/.env" ] && grep -q "no borré .*repo-h-resto-propio: .*(.env)" <<<"$out"'
+check "leftover: one in use is kept whole, with its name" '[ -f "$H-resto-vivo/src/a.ts" ] && grep -q "no borré .*repo-h-resto-vivo .*tiene procesos" <<<"$out" && ! ls -d "$H"-*.en-uso-* 2>/dev/null'
+if [ $win -eq 1 ]; then taskkill //F //PID "$(cat /proc/$busy/winpid)" >/dev/null 2>&1; fi; kill $busy 2>/dev/null; wait $busy 2>/dev/null
 
 # --- orphan branches: no worktree, no commits outside the base, no origin/<b>, reflog untouched for 24 h (ADR 0079)
 O="$W/r3/repo-o"; mkrepo "$O"
@@ -211,7 +226,7 @@ mkdir -p "$W/nogh"
 tools="bash git jq sed grep head cat timeout dirname basename"
 # Windows: worktree-frenar.sh lists processes through PowerShell; jq is jq.exe -b (the install.sh shim looks it up
 # on a PATH this test replaces)
-[ $win -eq 0 ] || tools="${tools/ jq / } cut sort tr powershell.exe"
+[ $win -eq 0 ] || tools="${tools/ jq / } cut sort tr mv sleep powershell.exe"
 if [ $win -eq 1 ]; then
   printf '#!/bin/sh\nexec "%s" -b "$@"\n' "$(command -v jq.exe)" >"$W/nogh/jq"; chmod +x "$W/nogh/jq"
 fi
