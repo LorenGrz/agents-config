@@ -15,6 +15,9 @@
 # a worktree and holds only build caches is deleted; an Orca entry <repo>-* whose folder is gone is removed.
 # Also (ADR 0079): a local branch with no worktree, no commits outside the base, no origin/<branch> and a reflog
 # untouched for 24 h is deleted (left behind when a worktree with no commits is removed by hand).
+# Also (ADR 0087): what a half-done delete left behind is finished: a merged worktree whose only changes are deleted
+# files, or a folder <repo>-* that is no longer a worktree, when every file left in it is in the base's history, is the
+# same as the main worktree's copy (.env) or is a build cache. One with anything else is kept and reported.
 # Also: a merged worktree kept for uncommitted changes is reported; a worktree whose folder lost its .git
 # (prunable) is pruned, and the empty folder it leaves is deleted.
 #
@@ -78,11 +81,11 @@ idle_24h() {
 }
 
 # runs_inside <dir>: some process has its cwd there. A live `next dev` leaves exactly a folder with only .next
-# (ADR 0065). Without /proc (macOS) it answers yes, so nothing is deleted. On Windows (Git Bash) /proc only shows
-# MSYS processes, never a native node, so it answers yes too (ADR 0080).
+# (ADR 0065). Without /proc (macOS) it answers yes, so nothing is deleted. On Windows /proc only shows MSYS processes:
+# worktree-frenar.sh also looks at the native ones and at whether the folder can be renamed (ADR 0087).
 runs_inside() {
   [ -d /proc/self ] || return 0
-  [ "$win" -eq 0 ] || return 0
+  if [ "$win" -eq 1 ]; then ! bash "$HERE/worktree-frenar.sh" --listar "$1" >/dev/null 2>&1; return; fi
   local p c
   for p in /proc/[0-9]*; do
     c="$(readlink "$p/cwd" 2>/dev/null)" || continue
@@ -91,9 +94,54 @@ runs_inside() {
   return 1
 }
 
-# leftovers <main-worktree>: sibling folders <repo>-* that are no longer worktrees and hold only build caches
+# pushed_base <repo> -> the pushed default branch: origin/HEAD, else origin/main or origin/master (empty if none)
+pushed_base() {
+  local b
+  git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null && return
+  for b in main master; do
+    git -C "$1" show-ref --verify --quiet "refs/remotes/origin/$b" && { echo "origin/$b"; return; }
+  done
+}
+
+# load_known <main-worktree> <base>: the objects of the base's history in $known, once per repo (~2 s in a big one)
+load_known() {
+  [ "$known_of" = "$1 $2" ] && return
+  known=""; known_of="$1 $2"
+  [ -z "$2" ] || known="$(git -C "$1" rev-list --objects "$2" 2>/dev/null | cut -c1-40)"
+}
+
+# own_files <main-worktree> <dir>: the files of <dir>, outside build caches and its .git, whose content is not in
+# the base's history nor in the same path of the main worktree; the first line is how many files it looked at. Fails when
+# it cannot tell (a broken link, no base): the caller keeps the folder. Hashed with and without git's line-ending
+# conversion, because a checkout may have either. Needs load_known first.
+own_files() {
+  local main="$1" d="$2" c files filtered raw f prune=(-path "$2/.git" -o)
+  for c in $CACHES; do prune+=(-path "$d/$c" -o); done
+  files="$(find "$d" \( "${prune[@]}" -false \) -prune -o ! -type d -print 2>/dev/null)" || return 1
+  [ -n "$files" ] || { echo 0; return 0; }
+  filtered="$(git -C "$main" hash-object --stdin-paths <<<"$files" 2>/dev/null)" || return 1
+  raw="$(git -C "$main" hash-object --no-filters --stdin-paths <<<"$files" 2>/dev/null)" || return 1
+  wc -l <<<"$files" | tr -d ' '
+  [ -n "$known" ] || return 1
+  while IFS= read -r f; do
+    [ -n "$f" ] && ! cmp -s "$f" "$main/${f#"$d"/}" && printf '%s\n' "${f#"$d"/}"
+  done < <(awk -F'\t' 'NR == FNR { ok[$1] = 1; next } !($1 in ok) && !($2 in ok) { print $3 }' \
+    <(printf '%s\n' "$known") <(paste <(printf '%s\n' "$filtered") <(printf '%s\n' "$raw") <(printf '%s\n' "$files")))
+  return 0
+}
+
+# half_deleted <main-worktree> <worktree> <base> <status>: a delete that stopped halfway, with nothing to lose
+half_deleted() {
+  grep -q '^.D' <<<"$4" || return 1
+  grep -qvE '^( D|D |\?\?) ' <<<"$4" && return 1
+  load_known "$1" "$3"
+  local own; own="$(own_files "$1" "$2")" && [ "$(wc -l <<<"$own")" -eq 1 ]
+}
+
+# leftovers <main-worktree>: sibling folders <repo>-* that are no longer worktrees and hold nothing of their own
 leftovers() {
-  local main="$1" d f prune=() c
+  local main="$1" d base own total what
+  base="$(pushed_base "$main")"
   local registered; registered="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')"
   for d in "$main"-*/; do
     d="${d%/}"
@@ -106,13 +154,21 @@ leftovers() {
       rmdir "$d" 2>/dev/null && lines+=("worktree-cleanup: borré $d (carpeta vacía, ya no era worktree)")
       continue
     fi
-    prune=(); for c in $CACHES; do prune+=(-path "$d/$c" -o); done
-    # sin find (o si falla) no se borra: una salida vacía por error parecería una carpeta sin nada
-    f="$(find "$d" \( "${prune[@]}" -false \) -prune -o ! -type d -print -quit 2>/dev/null)" || continue
-    [ -z "$f" ] || continue
-    if runs_inside "$d"; then lines+=("worktree-cleanup: no borré $d (solo caché): tiene procesos corriendo"); continue; fi
-    if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): borraría $d (ya no es worktree, solo caché)"); continue; fi
-    rm -rf "$d" && lines+=("worktree-cleanup: borré $d (ya no era worktree, solo tenía caché)")
+    [ "$(left)" -gt 0 ] || return 0
+    # si no se puede saber qué hay adentro, no se borra
+    load_known "$main" "$base"
+    own="$(own_files "$main" "$d")" || continue
+    total="$(head -n1 <<<"$own")"; own="$(tail -n +2 <<<"$own")"
+    if [ -n "$own" ]; then
+      # Con algún archivo del repo es un resto de worktree y se avisa; si no, es una carpeta ajena y no se nombra.
+      [ "$(wc -l <<<"$own")" -lt "$total" ] &&
+        lines+=("worktree-cleanup: no borré $d: ya no es worktree y tiene archivos que no están en $base ($(head -n3 <<<"$own" | paste -sd ' ' -))")
+      continue
+    fi
+    what="solo caché"; [ "$total" -eq 0 ] || what="todo lo que tiene ya está en $base"
+    if runs_inside "$d"; then lines+=("worktree-cleanup: no borré $d ($what): tiene procesos corriendo"); continue; fi
+    if [ "$dry" -eq 1 ]; then lines+=("worktree-cleanup (dry-run): borraría $d (ya no es worktree, $what)"); continue; fi
+    rm -rf "$d" && lines+=("worktree-cleanup: borré $d (ya no era worktree, $what)")
   done
 }
 
@@ -138,16 +194,10 @@ orca_stale() {
 # Process the linked worktrees of one repo (any of its worktrees as $1).
 clean_repo() {
   local any="$1" main="" path="" branch="" line
-  local slug="" url="" base="" b firstparent=""
+  local slug="" url="" base="" firstparent=""
   url="$(git -C "$any" remote get-url origin 2>/dev/null)" || url=""
   [ "$have_gh" -eq 1 ] && slug="$(printf '%s' "$url" | sed -nE 's#^.*github\.com[:/]+([^/]+/[^/]+)$#\1#p' | sed -E 's#\.git$##')"
-  # pushed default branch: origin/HEAD, else origin/main or origin/master
-  base="$(git -C "$any" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)" || base=""
-  if [ -z "$base" ]; then
-    for b in main master; do
-      git -C "$any" show-ref --verify --quiet "refs/remotes/origin/$b" && { base="origin/$b"; break; }
-    done
-  fi
+  base="$(pushed_base "$any")"
   [ -n "$base" ] && firstparent="$(git -C "$any" rev-list --first-parent "$base" 2>/dev/null)"
   [ -n "$slug" ] || [ -n "$firstparent" ] || return 0
 
@@ -184,7 +234,7 @@ clean_repo() {
     # never the worktree that holds the session
     case "$cwd_real/" in "$path"/*) continue ;; esac
     # a. dirty: not touched (if it is merged, it is reported below)
-    local json num oid mbase head reason="" dirty
+    local json num oid mbase head reason="" dirty half=0
     dirty="$(git -C "$path" status --porcelain 2>/dev/null)"
     head="$(git -C "$path" rev-parse HEAD 2>/dev/null)" || continue
     # b. merged PR whose head is what is checked out here, or with nothing outside the PR's base (ADR 0075)
@@ -201,6 +251,7 @@ clean_repo() {
       && ! grep -qxF "$head" <<<"$firstparent"; then
       reason="mergeada en $base"
     fi
+    [ -n "$dirty" ] && [ -n "$reason" ] && half_deleted "$main" "$path" "$base" "$dirty" && { half=1; dirty=""; reason+=", borrado a medias"; }
     if [ -n "$dirty" ]; then
       # Mergeado pero con cambios: no se pierde nada sin avisar; se nombran hasta 3 archivos (p. ej. el AGENTS.md de next dev).
       [ -n "$reason" ] && lines+=("worktree-cleanup: no borré $path (rama $branch, $reason): tiene cambios sin commitear ($(printf '%s\n' "$dirty" | cut -c4- | head -n3 | paste -sd ' ' -))")
@@ -225,8 +276,14 @@ clean_repo() {
     fi
     # Orca primero, así no queda en su lista; sin Orca (o si no lo maneja), git. La rama se borra aparte: el
     # --delete-branch de Orca conserva la que no puede probar mergeada (squash) y falla al reintentar.
-    orca_call worktree rm --worktree "path:$path" --json >/dev/null 2>&1 ||
-      git -C "$main" worktree remove "$path" >/dev/null 2>&1 || continue
+    # A medias, git lo ve con cambios: ahí sí --force, que half_deleted ya comprobó que no pierde nada.
+    if [ "$half" -eq 1 ]; then
+      git -C "$main" worktree remove --force "$path" >/dev/null 2>&1 || rm -rf "$path"
+      [ ! -e "$path" ] || continue
+    else
+      orca_call worktree rm --worktree "path:$path" --json >/dev/null 2>&1 ||
+        git -C "$main" worktree remove "$path" >/dev/null 2>&1 || continue
+    fi
     git -C "$main" worktree prune >/dev/null 2>&1
     [ -n "$branch" ] && git -C "$main" branch -D "$branch" >/dev/null 2>&1
     lines+=("worktree-cleanup: borré $path (rama $branch, $reason)")
@@ -289,6 +346,7 @@ main() {
 
 cwd_real=""
 prefixes=()
+known=""; known_of=""  # load_known
 main 2>/dev/null || true
 
 if [ "${#lines[@]}" -gt 0 ]; then
