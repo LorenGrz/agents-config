@@ -21,13 +21,20 @@ que el precheck con ETag de 0045 ya la detecta sin consultas de más.
   relacionados, push sin force. No contesta ni resuelve la review, no vuelve a pedirla, no edita el PR (un cambio
   de título o descripción lo deja escrito) y no toca Jira ni Slack. Deja punto por punto qué cambió y qué no.
 - Valen las mismas condiciones que para mergear: un worktree con cambios sin commitear o fuera de la punta del
-  PR se saltea, y la review se toma cuando quede limpio. Un PR con review y sin worktree local se avisa una vez.
+  PR se saltea, y la review se toma cuando quede limpio. Un PR con review y sin worktree local se avisa una vez (cambió el 2026-12-31, ver abajo).
 - Ajuste del 2026-12-22, pedido por Loren: en dos PR el agente contestó que las capturas y un texto de la descripción
   los hacía Loren, y no se enteró.
   - Si la review pide cambiar la descripción o sumar capturas, el agente lo hace. El título sigue sin tocarse.
   - Lo que depende de Loren se le pregunta con `AskUserQuestion`, después de un aviso «Te toca: PR #N»; Orca marca la
     pestaña como en espera. Vale para los tres agentes (review, conflictos y CI).
   - En el PR no se escribe que algo «lo hace Loren»: ese punto se contesta con la respuesta ya aplicada.
+- Ajuste del 2026-12-31, pedido por Loren: un PR sin worktree quedó dos días con una review sin corregir y un conflicto
+  sin resolver. El conflicto no se anotaba y la segunda review de la misma persona repetía el aviso de la primera, así
+  que no se mostró.
+  - Sin worktree local, stack-sync lo crea (`<checkout principal>-pr-<n>`, con los `.env` que git ignora) y sigue el flujo
+    de siempre. Solo si hay algo para hacer: review nueva, conflicto, CI en rojo o el PR de abajo ya no está abierto.
+  - Las dependencias las instala el agente si las necesita: el precheck tiene 5 minutos.
+  - Si no lo puede crear, avisa una vez por review o por motivo. La limpieza lo borra al mergear, como a los demás.
 
 ## Consecuencias
 

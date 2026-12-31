@@ -17,7 +17,9 @@
 #      push, and answer each comment with what changed (ADR 0047, 0049, 0058). It edits the PR description when the
 #      review asks for it, screenshots included, and never resolves threads. Once per review or comment (by id); its
 #      tab stays open.
-#      A review or comment on a PR without a local worktree is notified once.
+#      A PR without a local worktree gets one (<main checkout>-pr-<n>, with the ignored .env files) only when there is
+#      something to do: a new review, a conflict, a red CI or a PR below that is no longer open. If it cannot be
+#      created, that is notified once per review or reason.
 #   6. a CI check failed on the PR head of a PR whose base is a fixed branch (never a nested one: ADR 0073), and no
 #      conflict or review agent was opened for it in this run -> open a
 #      Claude in that PR's worktree: read the failed logs, fix, run only what is related, push (ADR 0048). Once per
@@ -120,18 +122,18 @@ skips=()
 note() { skips+=("$1"); printf '%s %s\n' "$(date '+%F %T')" "$1" >>"$log"; }
 # untracked files that never stop removing a merged worktree: pnpm leaves them in repos that use npm
 regenerable='pnpm-lock\.yaml|pnpm-workspace\.yaml'
-# blocked <slug> <pr> <msg>: a merged worktree that cannot be removed is notified once (say), not every 2 min;
-# it is notified again only if what blocks it changes
+# blocked <slug> <pr> <msg> [key]: what the script cannot do is notified once (say), not every 2 min; it is notified
+# again only if the key (the message by default) changes
 blocked() {
-  local mark="$state/blocked/${1//\//_}-$2"
-  if [ "$(cat "$mark" 2>/dev/null)" = "$3" ]; then return 0; fi
-  printf '%s' "$3" >"$mark"; say "$3"
+  local mark="$state/blocked/${1//\//_}-$2" key="${4:-$3}"
+  if [ "$(cat "$mark" 2>/dev/null)" = "$key" ]; then return 0; fi
+  printf '%s' "$key" >"$mark"; say "$3"
 }
 # gh with color off: some shells force it (GH_FORCE_TTY, CLICOLOR_FORCE) and jq cannot read ANSI codes
 tgh() { env -u GH_FORCE_TTY NO_COLOR=1 CLICOLOR_FORCE=0 timeout 30 gh "$@"; }
 
 # branch -> worktree path, for every repo of $owner under the roots
-declare -A wt slug_of
+declare -A wt slug_of main_of
 scan_repo() {
   local any="$1" url slug porcelain path branch line
   url="$(git -C "$any" config --get remote.origin.url 2>/dev/null)" || return 0
@@ -146,6 +148,27 @@ scan_repo() {
     esac
   done <<<"$porcelain"
   slug_of["$slug"]=1
+  main_of["$slug"]="$(sed -n '1s/^worktree //p' <<<"$porcelain")" # git lists the main checkout first
+}
+# create_worktree <slug> <pr> <branch>: a worktree for a PR that has none; prints its path, 1 if it could not
+create_worktree() {
+  local main="${main_of["$1"]:-}" dest f
+  [ -n "$main" ] || return 1
+  dest="$main-pr-$2"
+  [ ! -e "$dest" ] || return 1
+  git -C "$main" fetch -q origin 2>/dev/null || return 1
+  git -C "$main" worktree prune 2>/dev/null # una carpeta borrada a mano deja la rama tomada
+  if git -C "$main" show-ref -q --verify "refs/heads/$3"; then
+    git -C "$main" worktree add -q "$dest" "$3" >/dev/null 2>&1 || return 1
+  else
+    git -C "$main" worktree add -q --track -b "$3" "$dest" "origin/$3" >/dev/null 2>&1 || return 1
+  fi
+  for f in .env .env.local; do
+    [ -f "$main/$f" ] && git -C "$dest" check-ignore -q "$f" && cp "$main/$f" "$dest/$f"
+  done
+  # sin esto la sesión nueva frena en el diálogo de imports del CLAUDE.md (ADR 0039)
+  bash "$here/approve-claude-imports.sh" "$dest" >/dev/null 2>&1
+  git -C "$dest" rev-parse --show-toplevel
 }
 IFS=: read -r -a root_list <<<"$roots"
 for r in "${root_list[@]}"; do
@@ -232,6 +255,9 @@ launch_agent() {
   # una review puede tocar lógica de fondo: va siempre en Opus
   { [ "$n" -ge 1 ] || [ "$kind" = review ]; } && { model="$model2"; effort="high"; }
   lock="$(busy_mark "$slug" "$pr")"
+  if [ -f "$path/package.json" ] && [ ! -d "$path/node_modules" ]; then
+    printf '\n\nEste worktree no tiene dependencias: antes de correr un test, instalalas con el comando de install del CI del repo (y su `prisma generate`, si lo tiene).\n' >>"$spec"
+  fi
   printf '\n\nAl terminar, salga bien o mal, borrá la marca de ocupado: `rm -f %s`.\n' "$lock" >>"$spec"
   # the mark goes before the launch: stack-sync-git.sh reads the worktree and the PR branch from it (ADR 0060)
   branch="$(git -C "$path" symbolic-ref --short HEAD 2>/dev/null)"
@@ -492,10 +518,23 @@ for slug in "${!slug_of[@]}"; do
   while IFS=$'\t' read -r pr head base mergeable oid draft; do
     [ -n "$pr" ] || continue
     path="${wt["$slug|$head"]:-}"
-    if [ -z "$path" ]; then # no local worktree for this branch: only a new review is worth a notice
+    if [ -z "$path" ]; then # no local worktree for this branch: one is created only if there is something to do
+      need="" key=""
       IFS=$'\t' read -r rid who <<<"$(last_review "$pr" "$json")"
-      [ -n "${rid:-}" ] && blocked "$slug" "$pr" "#$pr ($slug, $head): review de $who, pero no hay worktree local para corregirla"
-      continue
+      if [ -n "${rid:-}" ] && [ ! -e "$state/review-${slug//\//_}-$pr-$rid" ]; then need="review de $who" key="$rid"
+      elif [ "$mergeable" = CONFLICTING ]; then need="choca con $base"
+      elif ! fixed_branch "$base" && ! jq -e --arg b "$base" 'any(.[]; .headRefName == $b)' <<<"$json" >/dev/null 2>&1; then
+        need="el PR de abajo ($base) ya no está abierto"
+      elif fixed_branch "$base" && [ ! -e "$state/ci-${slug//\//_}-$pr-${oid:0:12}" ] && [ -n "$(failed_checks "$pr" "$json")" ]; then
+        need="CI en rojo"
+      fi
+      [ -n "$need" ] || continue
+      [ "$dry" -eq 1 ] && { say "dry-run: #$pr ($slug, $head): $need, sin worktree local -> lo crearía"; continue; }
+      if ! path="$(create_worktree "$slug" "$pr" "$head")"; then
+        blocked "$slug" "$pr" "#$pr ($slug, $head): $need, pero no hay worktree local y no pude crearlo" "${key:-$need}"; continue
+      fi
+      wt["$slug|$head"]="$path"
+      say "#$pr ($slug, $head): $need, sin worktree local -> lo creé en $path"
     fi
     # an agent is working there: no merges and no other agent until it ends
     is_busy "$slug" "$pr" && { note "#$pr ($slug, $head): salteado, hay un agente trabajando en $path"; continue; }

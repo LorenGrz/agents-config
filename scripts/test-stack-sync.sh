@@ -6,7 +6,8 @@
 # stacked; with pnpm's untracked files too; another untracked file keeps it and is notified once), --precheck (ETag: syncs only when something changed, always exits 1),
 # agents (ADR 0050, 0083): one per worktree at a time, no cap per day, Sonnet first and Opus after;
 # and reviews (ADR 0047): someone else's review opens one Claude in that worktree once, my own review does not, a PR
-# with a conflict agent gets no review agent, and a review on a PR without a worktree is notified once; PR comments
+# with a conflict agent gets no review agent, and a PR without a worktree gets one when there is something to do (a
+# review, a conflict, a red CI, its base gone) and none otherwise; if it cannot be created, notified once per review; PR comments
 # (ADR 0058): someone else's comment opens one Claude once, my own or a bot's (*[bot] or a known login like
 # github-actions) does not, a review by a *[bot] login still does, and with a review and a comment the newest one is
 # taken, either way; agents commit and push only through stack-sync-git.sh, which needs a live busy mark of that
@@ -59,6 +60,7 @@ export PATH="$Wu/bin:$PATH" FAKE_GH="$W/gh" STACK_SYNC_NOTIFY=0
 export STACK_SYNC_STATE="$W/state" STACK_SYNC_ROOTS="$Wu/root" STACK_SYNC_OWNER=org
 # never the real config (it may point STACK_SYNC_ORCA at the real Orca): only the fakes above
 export XDG_CONFIG_HOME="$W/config" STACK_SYNC_ORCA="$W/bin/orca"
+export CLAUDE_CONFIG_JSON="$W/claude.json"; echo '{}' >"$CLAUDE_CONFIG_JSON"   # never the real ~/.claude.json
 
 # --- repos: bare origin "github.com/org/app", main clone on dev, one worktree per branch
 git init -q --bare "$W/origin.git"
@@ -99,6 +101,11 @@ branch eighteen dev       # PR 18: up to date, a CI check failed -> CI agent
 branch nineteen dev       # PR 19: up to date, CI green -> nothing
 branch twenty dev         # PR 20: clean worktree one commit behind its PR head -> fast-forward
 branch twentyseven dev    # PR 27: draft behind dev, no conflict -> dev not brought (only #3, the oldest ready PR, gets it)
+branch fortysix dev       # PR 46: no worktree nor local branch, someone else's review -> worktree created, review agent
+branch fortyseven dev     # PR 47: no worktree but a local branch, conflicts with dev -> worktree created, conflict agent
+branch fortyeight dev     # PR 48: worktree folder deleted by hand, red CI -> worktree created, CI agent
+branch fortynine dev      # PR 49: no worktree and nothing to do -> none created
+branch fifty one          # PR 50: no worktree, the PR below is merged -> worktree created, retargeted to dev
 branch nine dev           # PR 9: merged into three, not into dev
 branch twentyone nine     # PR 21 stacked on nine -> gets origin/three, retargeted to three
 branch thirtyone dev      # PR 31 -> dev, closed without merging
@@ -118,6 +125,10 @@ git -C "$R" merge -q --squash origin/one >/dev/null; git -C "$R" commit -qm "squ
 c "$R" five.txt from-dev; git -C "$R" push -q origin dev
 c "$W/root/app-five" five.txt from-five; git -C "$W/root/app-five" push -q origin five
 c "$W/root/app-eleven" five.txt from-eleven; git -C "$W/root/app-eleven" push -q origin eleven
+c "$W/root/app-fortyseven" five.txt from-fortyseven; git -C "$W/root/app-fortyseven" push -q origin fortyseven
+echo .env >>"$R/.git/info/exclude"; echo A=1 >"$R/.env"
+for b in fortysix fortyseven fortynine fifty; do git -C "$R" worktree remove "$W/root/app-$b"; done
+git -C "$R" branch -q -D fortysix; rm -rf "$W/root/app-fortyeight"
 echo dirty >"$W/root/app-six/six.txt"
 echo lock >"$W/root/app-four/pnpm-lock.yaml"   # untracked: must not block four
 echo lock >"$W/root/app-thirteen/pnpm-lock.yaml"; echo ws >"$W/root/app-thirteen/pnpm-workspace.yaml"
@@ -136,7 +147,7 @@ c "$W/root/app-ten" ten-merge.txt not-pushed
 c "$W/root/app-twenty" twenty-2.txt pushed; git -C "$W/root/app-twenty" push -q origin twenty; git -C "$W/root/app-twenty" reset -q --hard HEAD~1
 git -C "$R" fetch -q
 
-oid() { git -C "$W/root/app-$1" rev-parse "origin/$1"; }
+oid() { git -C "$R" rev-parse "origin/$1"; }
 row() { printf '{"number":%s,"headRefName":"%s","baseRefName":"%s","mergeable":"%s","headRefOid":"%s"}' "$1" "$2" "$3" "$4" "$(oid "$2")"; }
 # ten: the PR head is the parent of the local commit
 oidp() { git -C "$W/root/app-$1" rev-parse HEAD~1; }
@@ -172,7 +183,8 @@ printf '[%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
   "$(row 27 twentyseven dev MERGEABLE | sed 's/}$/,"isDraft":true}/')" \
   "$(row 28 twentyeight qa MERGEABLE | sed 's/}$/,"isDraft":true}/')" \
   >"$W/gh/open.json"
-jq -c --argjson r "$(row 45 fortyfive three MERGEABLE)" '. + [$r]' "$W/gh/open.json" >"$W/gh/open.tmp" && mv "$W/gh/open.tmp" "$W/gh/open.json"
+nowt="[$(row 45 fortyfive three MERGEABLE),$(rowr 46 fortysix "[$(rev R46 ana CHANGES_REQUESTED)]"),$(row 47 fortyseven dev CONFLICTING),$(rowc 48 fortyeight '[{"name":"Lint","conclusion":"FAILURE"}]'),$(row 49 fortynine dev MERGEABLE),$(row 50 fifty one MERGEABLE)]"
+jq -c --argjson r "$nowt" '. + $r' "$W/gh/open.json" >"$W/gh/open.tmp" && mv "$W/gh/open.tmp" "$W/gh/open.json"
 }
 write_open
 echo '[{"number":1}]' >"$W/gh/merged-one.json"
@@ -236,7 +248,13 @@ check "an older review and a newer PR comment: the comment is taken" '[ -e "$W/s
 check "a newer review and an older PR comment: the review is taken" '[ -e "$W/state/review-org_app-25-R25" ] && [ ! -e "$W/state/review-org_app-25-C25" ]'
 check "a review by copilot[bot] still opens the review agent" 'grep -q "worktree path:$W/root/app-twentysix" "$L" && [ -e "$W/state/review-org_app-26-R26" ]'
 check "conflict and review on five: only the conflict agent" '[ "$(grep -c "worktree path:$W/root/app-five" "$L")" -eq 1 ] && [ ! -e "$W/state/specs/org_app-5-review.md" ]'
-check "review on a PR without a worktree is notified" 'grep -q "#17.*no hay worktree local" <<<"$out"'
+check "review on a PR whose worktree cannot be created is notified" 'grep -q "#17.*no hay worktree local y no pude crearlo" <<<"$out"'
+check "review on a PR without a worktree: it is created and gets its review agent" 'grep -q "worktree path:$W/root/app-pr-46" "$L" && [ -e "$W/state/review-org_app-46-R46" ] && [ "$(git -C "$W/root/app-pr-46" symbolic-ref --short HEAD)" = fortysix ]'
+check "the created worktree gets the ignored .env and its CLAUDE.md imports approved" '[ "$(cat "$W/root/app-pr-46/.env")" = A=1 ] && grep -q "app-pr-46" "$W/claude.json"'
+check "conflict on a PR without a worktree, with a local branch: created and gets its conflict agent" 'grep -q "worktree path:$W/root/app-pr-47" "$L" && [ -e "$W/state/specs/org_app-47.md" ]'
+check "red CI on a PR whose worktree folder was deleted by hand: created and gets its CI agent" 'grep -q "worktree path:$W/root/app-pr-48" "$L" && [ -e "$W/state/specs/org_app-48-ci.md" ]'
+check "nothing to do on a PR without a worktree: none is created" '[ ! -e "$W/root/app-pr-49" ]'
+check "PR below merged, PR above without a worktree: created and retargeted to dev" '[ -d "$W/root/app-pr-50" ] && grep -q "pr edit 50 --repo org/app --base dev" "$W/gh/calls"'
 check "red CI: a Claude opened in eighteen's worktree, naming the failed check" 'grep -q "worktree path:$W/root/app-eighteen" "$L" && grep -q "#18.*CI en rojo (Lint, tests y build)" <<<"$out"'
 check "red CI on a nested PR (base three): no CI agent" '! grep -q "#4 (.*CI en rojo" <<<"$out"'
 check "the CI brief reads the failed logs and never forces" 'grep -q "log-failed" "$W/state/specs/org_app-18-ci.md" && ! grep -q -- "--force" "$W/state/specs/org_app-18-ci.md"'
@@ -258,15 +276,18 @@ check "a second run does not open the agent of twentytwo's comment again" '[ "$(
 check "a second run does not open the same conflicts, reviews, comments or CI fixes again" '[ "$(grep -c "agent launch" "$L")" -eq "$((n_launch + 1))" ]'
 check "a second run does not notify the blocked fourteen again" '[ "$(grep -c "#14" "$W/state/stack-sync.log")" -eq 1 ]'
 check "a second run does not notify the review on seventeen again" '[ "$(grep -c "#17" "$W/state/stack-sync.log")" -eq 1 ]'
+check "a second run creates no worktree again" '[ "$(grep -c "lo creé en" "$W/state/stack-sync.log")" -eq 4 ]'
 check "the second attempt on a PR runs on Opus at high effort" 'grep "worktree path:$W/root/app-fifteen" "$L" | tail -1 | grep -q -- "--model claude-opus-5-5 --effort high"'
 
 # third run: eighteen is red again, but its agent is still working; fifteen has a new review after 2 attempts today
 ci18='[{"name":"Lint, tests y build","conclusion":"FAILURE"}]'
 git -C "$W/root/app-eighteen" fetch -q; write_open
+sed -i 's/"id":"R17",/"id":"R17b",/' "$W/gh/open.json"
 sed -i 's/"id":"R15","author":{"login":"ana"}/"id":"R15b","author":{"login":"ana"}/' "$W/gh/open.json"
 rm -f "$W/state/busy/"*; : >"$W/state/busy/org_app-18"; n3=$(grep -c "worktree path:$W/root/app-eighteen" "$L")
 bash "$SYNC" >/dev/null 2>&1
 check "a worktree with a working agent is skipped: no merge, no second agent" '[ "$(grep -c "worktree path:$W/root/app-eighteen" "$L")" -eq "$n3" ] && grep -q "#18.*hay un agente trabajando" "$W/state/stack-sync.log"'
+check "a new review by the same person on seventeen is notified again" '[ "$(grep -c "#17" "$W/state/stack-sync.log")" -eq 2 ]'
 check "no cap: a third agent the same day still opens, on Opus (ADR 0083)" '[ "$(grep -c "worktree path:$W/root/app-fifteen" "$L")" -eq 3 ] && grep "worktree path:$W/root/app-fifteen" "$L" | tail -1 | grep -q -- "--model claude-opus-5-5 --effort high" && ! grep -q "intentos automáticos" "$W/state/stack-sync.log"'
 echo 304 >"$W/gh/api-status"; calls=$(wc -l <"$W/gh/calls")
 check "--precheck right after a sync, nothing changed (304): exits 1 without syncing" '! bash "$SYNC" --precheck >/dev/null 2>&1 && [ "$(tail -n +$((calls + 1)) "$W/gh/calls" | grep -c "pr list")" -eq 0 ]'
